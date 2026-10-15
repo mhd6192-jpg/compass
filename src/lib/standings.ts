@@ -165,7 +165,16 @@ export function computeStandings(matches: MatchDTO[]): StandingsRow[] {
   const ranked = [...rows.values()].sort((a, b) =>
     byIndividual
       ? b.pointsFor - a.pointsFor || b.won - a.won || a.pointsAgainst - b.pointsAgainst || a.name.localeCompare(b.name)
-      : b.won - a.won || b.pointsFor - a.pointsFor || a.lost - b.lost || a.name.localeCompare(b.name)
+      : b.won - a.won ||
+        b.pointsFor - a.pointsFor ||
+        // Level on wins AND on points scored: the side that let fewer in is
+        // ahead. Without this the table fell through to alphabetical order, so
+        // a group could be decided by a name — and two pairs genuinely tied on
+        // 91 scored were separated by nothing but the letter their club prefix
+        // started with, while one of them had conceded a point fewer.
+        a.pointsAgainst - b.pointsAgainst ||
+        a.lost - b.lost ||
+        a.name.localeCompare(b.name)
   );
 
   const decider = matches.find((m) => isDeciderMatch(m) && m.status === "completed" && m.winnerId);

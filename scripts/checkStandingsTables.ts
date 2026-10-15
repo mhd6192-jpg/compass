@@ -20,7 +20,7 @@
 
 export {};
 
-import { standingsTables, tableContaining } from "../src/lib/standings";
+import { computeStandings, standingsTables, tableContaining } from "../src/lib/standings";
 import type { MatchDTO } from "../src/lib/types";
 
 let failures = 0;
@@ -139,6 +139,47 @@ check("a two-group entrant is still ranked in their own group", tg.rows.length =
 
 const stranger = tableContaining(mixed, "nobody", "mixed-americano");
 check("an unknown id falls back to the whole field rather than throwing", stranger.rows.length === 8);
+
+// --- level on wins AND on points scored --------------------------------------
+// From a real club night: three pairs on 4 wins, two of them on exactly 91
+// points scored. The table fell through to alphabetical order, so first place
+// went to whichever club prefix came first in the alphabet — while the pair
+// that had conceded a point fewer sat second. Points lost breaks it now, which
+// is the ordinary sporting convention and what the organiser expected when he
+// asked why his pair was not top.
+{
+  const Z = ["Zed"].map((n, i) => p(`z${i}`, n, 0));
+  const Y = ["Yara"].map((n, i) => p(`y${i}`, n, 0));
+  const X = ["Xan", "Xena"].map((n, i) => p(`x${i}`, n, 0));
+
+  // Both finish on one win and 16 scored; Zed concedes 9, Yara 14. Zed sorts
+  // LAST alphabetically on purpose — under the old rule the name decided it and
+  // Yara came first, so this case is the one that tells the two apart.
+  const tied = [
+    m({ id: "t1", bracket: "RR", s1: [Z[0]], s2: [X[0]], score: [16, 9] }),
+    m({ id: "t2", bracket: "RR", s1: [Y[0]], s2: [X[1]], score: [16, 14] }),
+  ];
+  const table = computeStandings(tied);
+  const order = table.map((r) => r.name);
+
+  check("level on wins and points scored, the pair that conceded fewer is first", order[0] === "Zed", order.join(" > "));
+  check("...and the other is second, not first", order[1] === "Yara", order.join(" > "));
+  check(
+    "...on a genuine tie, not a coincidence",
+    table[0].won === table[1].won && table[0].pointsFor === table[1].pointsFor,
+    `${table[0].won}W/${table[0].pointsFor} vs ${table[1].won}W/${table[1].pointsFor}`
+  );
+  check(
+    "...so a name no longer decides a group",
+    order[0] > order[1],
+    "Zed is ahead of Yara despite sorting after it alphabetically — the old rule gave the opposite"
+  );
+  check(
+    "points scored still outranks points lost",
+    table[0].pointsFor >= table[1].pointsFor,
+    "conceding least must not promote a pair that scored fewer"
+  );
+}
 
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : "\nALL CHECKS PASSED");
 process.exitCode = failures ? 1 : 0;
