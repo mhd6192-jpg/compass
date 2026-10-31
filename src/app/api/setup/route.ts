@@ -110,6 +110,28 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "A new organiser PIN needs at least 4 characters" }, { status: 400 });
     }
 
+    // The social this draw was set up from, if the organiser picked one on the
+    // form. Validated the same way as everything else here and then taken on
+    // trust: this is a record of which club event the night belongs to, not a
+    // permission, so a wrong id costs a results hand-back and nothing more.
+    //
+    // Capped and trimmed because it is written straight into the config and
+    // read back by the screens. The entrant roster is reduced to the two
+    // fields that are actually used — the form has NTRP and registration
+    // numbers too, and none of that belongs in this app's database.
+    const socialEventId = typeof body.socialEventId === "string" && body.socialEventId.trim() ? body.socialEventId.trim().slice(0, 64) : null;
+    const socialEventName = socialEventId && typeof body.socialEventName === "string" ? body.socialEventName.trim().slice(0, 120) || null : null;
+    const socialEntrants = socialEventId && Array.isArray(body.socialEntrants)
+      ? body.socialEntrants
+          .filter((e: unknown): e is { name: string; memberId?: unknown } => !!e && typeof (e as { name?: unknown }).name === "string")
+          .slice(0, 200)
+          .map((e: { name: string; memberId?: unknown }) => ({
+            name: e.name.trim().replace(/\s+/g, " ").slice(0, 80),
+            memberId: typeof e.memberId === "string" && e.memberId.trim() ? e.memberId.trim().slice(0, 64) : null,
+          }))
+          .filter((e: { name: string }) => e.name.length > 0)
+      : null;
+
     await seedTournament(prisma, orderedNames, {
       bestOfSets: effectiveBestOf,
       tiebreakMode,
@@ -125,6 +147,9 @@ export async function POST(req: Request) {
       courtIds: courtIds.length ? courtIds : undefined,
       // Two groups only; every other format ignores it.
       thirdPlace: fmt === "two-group" && body.thirdPlace === true,
+      socialEventId,
+      socialEventName,
+      socialEntrants,
     });
 
     // Past this line the draw exists and the request has succeeded. Nothing

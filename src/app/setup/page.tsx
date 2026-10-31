@@ -28,6 +28,23 @@ interface SavedRoster {
   format: string | null;
   updatedAt: string;
 }
+
+/** One social registered in the club admin system, as /api/socials reports it. */
+interface SocialOption {
+  id: string;
+  name: string;
+  startAt: string;
+  registeredCount: number;
+}
+
+/** One person registered for it. `memberId` is null for a guest. */
+interface SocialPerson {
+  name: string;
+  memberId: string | null;
+  ntrp: number | null;
+  isGuest: boolean;
+}
+
 import {
   defaultRounds,
   generateAmericano,
@@ -349,6 +366,199 @@ export default function SetupPage() {
   useEffect(() => {
     void refreshRosters();
   }, []);
+
+  // --- tonight's social, from the club admin system --------------------------
+  // The club already knows who is coming: people register for a social over
+  // there, and that list was being retyped here from a phone screen while the
+  // same names sat in a database next door. This offers them instead.
+  //
+  // An offer and nothing more. Everything below degrades to an absent panel —
+  // a deployment without the link configured, an admin system that is down, a
+  // day with no social on — and the entrant boxes work exactly as they always
+  // have. A club night that could not start because an integration was unwell
+  // would be a far worse bug than a list nobody pre-filled.
+  //
+  // Behind the organiser PIN, which is why the list is fetched on a tap rather
+  // than on load: this is the club's membership saying who signed up for what,
+  // and the deployment URL is on a television in the clubhouse. One tap, and
+  // only the first — once the PIN has been accepted the panel reuses it, so
+  // choosing a social afterwards costs nothing. Fetching as the PIN is typed
+  // would be smoother and would also feed four wrong PINs to the rate limiter
+  // on the way to the right one, and lock the organiser out of their own
+  // evening.
+  /** Whether this deployment is linked at all. Null until the server says. */
+  const [socialLink, setSocialLink] = useState<boolean | null>(null);
+  const [socials, setSocials] = useState<SocialOption[] | null>(null);
+  const [socialId, setSocialId] = useState<string | null>(null);
+  const [socialName, setSocialName] = useState<string>("");
+  /** Everybody registered for the chosen social, in the order it gave them. */
+  const [socialRoster, setSocialRoster] = useState<SocialPerson[]>([]);
+  /** Name keys of the people the organiser has ticked as actually here. */
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [socialBusy, setSocialBusy] = useState(false);
+  const [socialNote, setSocialNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    // A boolean about this deployment, carrying no club data, so it needs no
+    // PIN — the panel has to know whether to offer itself before anybody has
+    // typed anything.
+    fetch("/api/socials")
+      .then((r) => r.json())
+      .then((d: { configured?: boolean }) => setSocialLink(d.configured === true))
+      .catch(() => setSocialLink(false));
+  }, []);
+
+  /** Today's socials, once the organiser has proved they are the organiser. */
+  async function loadSocials() {
+    if (orgPin.trim().length < 4) {
+      return setSocialNote("Enter the organiser PIN further down the page first.");
+    }
+    setSocialBusy(true);
+    setSocialNote(null);
+    try {
+      const res = await fetch("/api/socials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: orgPin.trim() }),
+      });
+      const data: { events?: SocialOption[]; error?: string } = await res.json();
+      if (!res.ok) {
+        setSocials(null);
+        return setSocialNote(data.error || "Could not read tonight's socials.");
+      }
+      const events = data.events ?? [];
+      setSocials(events);
+      if (events.length === 0) {
+        setSocialNote("Nothing is registered for today in the admin system.");
+      }
+    } catch {
+      setSocials(null);
+      setSocialNote("Could not reach the admin system. Type your entrants in below.");
+    } finally {
+      setSocialBusy(false);
+    }
+  }
+
+  /** The chosen social's registration list, every name ticked to begin with. */
+  async function chooseSocial(ev: SocialOption) {
+    setSocialBusy(true);
+    setSocialNote(null);
+    try {
+      const res = await fetch(`/api/socials/${encodeURIComponent(ev.id)}/entrants`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        // The same PIN that fetched the list a moment ago. It was accepted
+        // then, so this asks nothing more of the organiser.
+        body: JSON.stringify({ pin: orgPin.trim() }),
+      });
+      const data: { entrants?: SocialPerson[] } = await res.json();
+      const roster = res.ok ? data.entrants ?? [] : [];
+      setSocialId(ev.id);
+      setSocialName(ev.name);
+      setSocialRoster(roster);
+      // Ticked by default. Registering is a statement of intent to come, so
+      // the common case is that everybody on the list plays and the organiser
+      // unticks the two who did not — not that they tick fourteen by hand.
+      setPicked(new Set(roster.map((p) => nameKeyOf(p.name))));
+      if (roster.length === 0) {
+        setSocialNote(`Nobody is registered for ${ev.name} yet — type your entrants in below.`);
+      }
+    } catch {
+      // Still select it: linking the results to the social is worth having even
+      // when the registration list could not be fetched.
+      setSocialId(ev.id);
+      setSocialName(ev.name);
+      setSocialRoster([]);
+      setPicked(new Set());
+      setSocialNote("Could not reach the admin system for the registered names. Type them in below — the results will still be linked to this social.");
+    } finally {
+      setSocialBusy(false);
+    }
+  }
+
+  function clearSocial() {
+    setSocialId(null);
+    setSocialName("");
+    setSocialRoster([]);
+    setPicked(new Set());
+    setSocialNote(null);
+  }
+
+  function togglePicked(name: string) {
+    const key = nameKeyOf(name);
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  /**
+   * Puts the ticked people into the entry list, keeping whatever is typed.
+   *
+   * Additive on purpose, and this is the whole point of the panel: the walk-ins
+   * an organiser has already typed are not replaced, and anybody already in the
+   * list is not added a second time. So "load the social, then add the three
+   * who turned up anyway" works in either order.
+   */
+  function addPickedEntrants() {
+    const chosen = socialRoster.filter((p) => picked.has(nameKeyOf(p.name)));
+    if (chosen.length === 0) return setSocialNote("Tick at least one name first.");
+
+    const list = format === "compass" ? names : rrNames;
+    // A half of a typed pair counts as already in: "Ana/Ben" means Ana is in
+    // the draw, and adding her again as her own entrant would put her on two
+    // courts at once.
+    const taken = new Set(
+      list.flatMap((n) => n.split(/[/&+]/).map((part) => nameKeyOf(part))).filter(Boolean)
+    );
+    const fresh = chosen.filter((p) => !taken.has(nameKeyOf(p.name)));
+    if (fresh.length === 0) return setSocialNote("Everybody ticked is already in the list.");
+
+    /**
+     * The names, as entrant rows.
+     *
+     * People register one at a time; some formats enter the field one pair at
+     * a time. Dropping seven individuals into seven pair rows would make seven
+     * one-person teams, and nothing downstream can tell that from a real
+     * entrant — so where a row is a pair, they go in two to a row, in the order
+     * they registered, and the note below says so. The pairing is a starting
+     * point the organiser types over, which is faster than typing both names.
+     */
+    const asPeople = entrantsArePeople(format, discipline);
+    const rows: string[] = [];
+    if (asPeople) {
+      rows.push(...fresh.map((p) => p.name));
+    } else {
+      for (let i = 0; i < fresh.length; i += 2) {
+        rows.push(fresh.slice(i, i + 2).map((p) => p.name).join("/"));
+      }
+    }
+    const paired = asPeople ? "" : " Paired in registration order — type over any pairing you want changed.";
+
+    if (format === "compass") {
+      // Exactly sixteen rows, so they go into the empty ones in order and the
+      // rest is reported rather than quietly dropped.
+      const next = [...names];
+      let placed = 0;
+      for (let i = 0; i < next.length && placed < rows.length; i++) {
+        if (!next[i].trim()) next[i] = rows[placed++];
+      }
+      setNames(next);
+      setSocialNote(
+        placed < rows.length
+          ? `Added ${placed}. A compass draw is exactly 16 rows and they are now full, so ${rows.length - placed} could not be placed.${paired}`
+          : `Added ${fresh.length} from ${socialName}.${paired}`
+      );
+    } else {
+      const kept = rrNames.filter((n) => n.trim());
+      // One empty row left behind, so the next walk-in has somewhere to go
+      // without hunting for the add button.
+      setRrNames([...kept, ...rows, ""]);
+      setSocialNote(`Added ${fresh.length} from ${socialName}.${paired}`);
+    }
+  }
 
   // --- names the club already knows ------------------------------------------
   // Entrants are matched to their record by name, so a new spelling of somebody
@@ -821,6 +1031,16 @@ export default function SetupPage() {
           pin: pin.trim(),
           organiserPin: orgPin.trim(),
           newOrganiserPin: newOrgPin.trim(),
+          // Null when no social was picked, which is how the config's previous
+          // one gets cleared — a draw seeded without a social must not inherit
+          // last week's, or tonight's results are filed against that event.
+          socialEventId: socialId,
+          socialEventName: socialId ? socialName : null,
+          // The whole registration list, not just the ticked names: the ticks
+          // say who played, and this says who the admin system's members are.
+          // Sent so the results can name real people on the way back without
+          // that system needing to be reachable at the end of the night.
+          socialEntrants: socialId ? socialRoster.map((p) => ({ name: p.name, memberId: p.memberId })) : null,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1145,6 +1365,139 @@ export default function SetupPage() {
           ))}
         </div>
       </section>
+
+      {/* The social comes before the saved lists, because on a social night it
+          is the answer to the same question — who is playing — and it is the
+          one that is already right. Absent entirely on a deployment with no
+          link to the admin system, so a club that does not use one is never
+          shown a feature it does not have. */}
+      {socialLink && (
+        <section className="mb-4 rounded-xl border border-gold/30 bg-court-panel p-4">
+          <div className="flex items-baseline justify-between gap-3 flex-wrap mb-2">
+            <h2 className="font-display uppercase text-sm text-gold">Today&apos;s social</h2>
+            <p className="text-white/35 text-xs">Registered in the club admin system</p>
+          </div>
+
+          {socials === null && !socialId ? (
+            <>
+              <p className="text-white/40 text-xs mb-3">
+                Who registered is the club&apos;s own record, so it needs the organiser PIN — type it further down the
+                page, then tap below. You will only be asked once.
+              </p>
+              <button
+                type="button"
+                onClick={() => void loadSocials()}
+                disabled={socialBusy}
+                className="w-full rounded-lg bg-gold text-court-bg font-display uppercase text-xs font-bold px-4 py-2.5 disabled:opacity-40"
+              >
+                {socialBusy ? "…" : "Show today's socials"}
+              </button>
+            </>
+          ) : !socialId ? (
+            <div className="grid gap-1.5">
+              {(socials ?? []).map((ev) => (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => void chooseSocial(ev)}
+                  disabled={socialBusy}
+                  className="flex items-center gap-2 rounded-lg bg-court-panel2 px-3 py-2.5 text-left disabled:opacity-40 active:bg-white/10"
+                >
+                  <span className="flex-1 min-w-0">
+                    <span className="block truncate text-sm text-white/85">{ev.name}</span>
+                    <span className="block text-white/35 text-[11px]">
+                      {new Date(ev.startAt).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit" })}
+                      {" · "}
+                      {ev.registeredCount} registered
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-lg border border-gold/50 text-gold font-display uppercase text-xs px-3 py-1.5">
+                    {socialBusy ? "…" : "Use"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="flex-1 min-w-0">
+                  <span className="block truncate text-sm text-gold">{socialName}</span>
+                  <span className="block text-white/35 text-[11px]">
+                    {socialRoster.length > 0
+                      ? `${picked.size} of ${socialRoster.length} registered ticked`
+                      : "No registration list"}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={clearSocial}
+                  className="shrink-0 rounded-lg border border-court-line text-white/50 font-display uppercase text-xs px-3 py-1.5"
+                >
+                  Change
+                </button>
+              </div>
+
+              {socialRoster.length > 0 && (
+                <>
+                  <p className="text-white/40 text-xs mb-2">
+                    Untick anybody who did not turn up, then add the rest. You can still type walk-ins into the
+                    {" "}{entrantsLabel.toLowerCase()} below — adding from here never clears what you have typed.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 mb-3">
+                    {socialRoster.map((p) => {
+                      const on = picked.has(nameKeyOf(p.name));
+                      return (
+                        <button
+                          key={`${p.name}-${p.memberId ?? "guest"}`}
+                          type="button"
+                          onClick={() => togglePicked(p.name)}
+                          aria-pressed={on}
+                          className={`rounded-full border px-3 py-1.5 text-xs text-left ${
+                            on ? "border-gold/60 bg-gold/15 text-white/90" : "border-court-line text-white/35"
+                          }`}
+                        >
+                          <span className={on ? "text-gold mr-1" : "text-white/25 mr-1"}>{on ? "✓" : "+"}</span>
+                          {p.name}
+                          {p.ntrp !== null && <span className="text-white/35 ml-1.5">{p.ntrp.toFixed(1)}</span>}
+                          {p.isGuest && <span className="text-white/30 ml-1.5">guest</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setPicked(new Set(socialRoster.map((p) => nameKeyOf(p.name))))}
+                      className="rounded-lg border border-court-line text-white/50 font-display uppercase text-xs px-3 py-2"
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPicked(new Set())}
+                      className="rounded-lg border border-court-line text-white/50 font-display uppercase text-xs px-3 py-2"
+                    >
+                      None
+                    </button>
+                    <button
+                      type="button"
+                      onClick={addPickedEntrants}
+                      className="flex-1 min-w-0 rounded-lg bg-gold text-court-bg font-display uppercase text-xs font-bold px-4 py-2"
+                    >
+                      Add {picked.size} to the draw
+                    </button>
+                  </div>
+                </>
+              )}
+
+              <p className="text-white/35 text-xs mt-3">
+                When you save the results, they go back onto {socialName} in the admin system.
+              </p>
+            </>
+          )}
+          {socialNote && <p className="text-white/50 text-xs mt-2">{socialNote}</p>}
+        </section>
+      )}
 
       {/* Saved lists sit above the entrant fields, because the moment they are
           wanted is the moment someone is looking at an empty list again. */}

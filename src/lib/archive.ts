@@ -13,6 +13,7 @@
  */
 import type { PrismaClient } from "@prisma/client";
 import { getFullSnapshot } from "./bracket/dto";
+import { memberIdsFor, pushSocialResults } from "./alhayat";
 import { computeStandings, computeTeamStandings, type StandingsRow } from "./standings";
 import { computePodium } from "./v2/podium";
 import type { AwardDTO } from "./v2/stage";
@@ -66,6 +67,14 @@ export interface ArchivePayload {
    * the members tables — and the archive is written exactly as before.
    */
   members: ArchivedMemberResult[];
+  /**
+   * The social in the club admin system this night belongs to, carried from the
+   * draw. Null for an event typed in by hand, which is still the ordinary case.
+   */
+  socialEventId: string | null;
+  socialEventName: string | null;
+  /** The registration list the names came from, for naming members on the way back. */
+  socialEntrants: { name: string; memberId: string | null }[];
 }
 
 function sideName(match: MatchDTO, slot: 1 | 2): string {
@@ -221,7 +230,7 @@ export async function buildArchive(prisma: PrismaClient, label?: string): Promis
   // says whether two saves describe the same night.
   const started = await prisma.tournamentConfig.findUnique({
     where: { id: "default" },
-    select: { startedAt: true },
+    select: { startedAt: true, socialEventId: true, socialEventName: true, socialEntrants: true },
   });
   const startedAt = started?.startedAt ?? null;
 
@@ -252,7 +261,13 @@ export async function buildArchive(prisma: PrismaClient, label?: string): Promis
   const members = await memberRows(prisma, placings);
 
   return {
-    label: label?.trim() || defaultLabel(formatName, endedAt),
+    // A social the organiser picked names the night better than the format
+    // does: the history reads "Tuesday Mixer · 31 Oct 2026" rather than "Round
+    // robin group · 31 Oct 2026", which is what the club calls it. The date
+    // stays on either way, because a social's name repeats every week and a
+    // history of eleven identical rows answers nothing. Typing a label still
+    // beats both.
+    label: label?.trim() || defaultLabel(started?.socialEventName?.trim() || formatName, endedAt),
     format,
     formatName,
     scoring: matchFormatLabel(snapshot.tournament.bestOfSets, snapshot.tournament),
@@ -268,6 +283,15 @@ export async function buildArchive(prisma: PrismaClient, label?: string): Promis
     startedAt,
     endedAt,
     members,
+    socialEventId: started?.socialEventId ?? null,
+    socialEventName: started?.socialEventName ?? null,
+    // A Json column, so it is whatever was last written there. Narrowed to the
+    // shape the hand-back needs and otherwise discarded, rather than trusted.
+    socialEntrants: Array.isArray(started?.socialEntrants)
+      ? (started.socialEntrants as unknown[])
+          .filter((e): e is { name: string; memberId?: unknown } => !!e && typeof (e as { name?: unknown }).name === "string")
+          .map((e) => ({ name: e.name, memberId: typeof e.memberId === "string" ? e.memberId : null }))
+      : [],
   };
 }
 
@@ -294,6 +318,8 @@ export async function archiveCurrentTournament(prisma: PrismaClient, label?: str
       podium: payload.podium as unknown as object[],
       results: payload.results as unknown as object[],
       endedAt: payload.endedAt,
+      socialEventId: payload.socialEventId,
+      socialEventName: payload.socialEventName,
     };
 
     // Saving mid-evening and then resetting at the end is now the ordinary
@@ -329,6 +355,52 @@ export async function archiveCurrentTournament(prisma: PrismaClient, label?: str
       }
     } catch {
       // No table yet, or a member deleted between building and writing.
+    }
+
+    // And the social it belongs to is told, where there is one.
+    //
+    // Last, after the record is safely written, and allowed to fail silently:
+    // this is a copy going somewhere else, and the night's results are already
+    // kept here. `row.id` is the ref, which is what makes saving mid-evening
+    // and again at the end update one entry over there rather than leave two
+    // accounts of the same social.
+    //
+    // Awaited rather than left running, because on a serverless function a
+    // promise nobody waits for is killed when the response is sent — the
+    // request this runs inside is the only thing keeping it alive.
+    if (payload.socialEventId) {
+      try {
+        // One shape for both tables, so the team formats cannot quietly get a
+        // thinner version of the same thing.
+        const asRows = (rows: StandingsRow[]) =>
+          rows.map((s, i) => ({
+            rank: i + 1,
+            name: s.name,
+            memberIds: memberIdsFor(s.name, payload.socialEntrants),
+            played: s.played,
+            won: s.won,
+            lost: s.lost,
+            pointsFor: s.pointsFor,
+            pointsAgainst: s.pointsAgainst,
+          }));
+
+        await pushSocialResults(payload.socialEventId, {
+          eventRef: row.id,
+          format: payload.format,
+          formatName: payload.formatName,
+          scoring: payload.scoring,
+          playedAt: payload.endedAt.toISOString(),
+          standings: asRows(payload.standings),
+          // Present only for the team formats, where `standings` is the table
+          // of teams that decided the night. "Team 1" matches nobody in a
+          // registration list, so without this the hand-back would credit two
+          // strings and none of the sixteen people who actually played.
+          players: payload.players ? asRows(payload.players) : null,
+          podium: payload.podium.map((a) => ({ place: a.place, name: a.name })),
+        });
+      } catch {
+        // Already handled inside, but a club night does not end on this.
+      }
     }
 
     return row.id;

@@ -57,6 +57,8 @@ const DB = [
   ["checkRateLimit", "PIN guessing is slowed, coaches are not"],
   ["checkRosters", "saved entrant lists"],
   ["checkArchive", "past events survive a reset"],
+  ["checkSocialLink", "the club social a night belongs to"],
+  ["checkSocialRoutes", "who may read the club's registration list"],
   ["checkMembers", "who plays here, across events"],
   ["checkField", "late arrivals, early leavers, stand-ins"],
   ["checkRenameGuard", "a rename can never land on the wrong person"],

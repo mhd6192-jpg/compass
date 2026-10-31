@@ -40,6 +40,23 @@ export interface SeedOptions {
   courtIds?: number[];
   /** Two groups only: draw a third-place play-off between the beaten semifinalists. */
   thirdPlace?: boolean;
+  /**
+   * The social in the club admin system this draw belongs to, when the
+   * organiser picked one on the setup page.
+   *
+   * Carried so the night's results can be handed back to that social when
+   * they are archived. Always written, including as null: a draw seeded
+   * without a social must clear whatever the last one left behind, or
+   * tonight's results are filed against last week's event.
+   */
+  socialEventId?: string | null;
+  socialEventName?: string | null;
+  /**
+   * The registered entrants as the admin system gave them, `[{name, memberId}]`.
+   * Kept so the results can name real members at the end of the night without
+   * needing that system to be reachable again.
+   */
+  socialEntrants?: { name: string; memberId: string | null }[] | null;
 }
 
 export async function seedTournament(client: PrismaClient, names: string[], opts: SeedOptions) {
@@ -224,6 +241,9 @@ export async function seedTournament(client: PrismaClient, names: string[], opts
             goldenPoint: opts.goldenPoint ?? false,
             amRounds,
             pin: opts.pin,
+            socialEventId: opts.socialEventId ?? null,
+            socialEventName: opts.socialEventName ?? null,
+            socialEntrants: (opts.socialEntrants ?? null) as never,
             startedAt: new Date(),
           },
           create: {
@@ -240,6 +260,9 @@ export async function seedTournament(client: PrismaClient, names: string[], opts
             goldenPoint: opts.goldenPoint ?? false,
             amRounds,
             pin: opts.pin,
+            socialEventId: opts.socialEventId ?? null,
+            socialEventName: opts.socialEventName ?? null,
+            socialEntrants: (opts.socialEntrants ?? null) as never,
             startedAt: new Date(),
           },
         });
