@@ -64,6 +64,7 @@ const DB = [
   ["checkRenameGuard", "a rename can never land on the wrong person"],
   ["checkForcedEnd", "a walkover called for the wrong side can be corrected"],
   ["checkCourtCalls", "when a court was called, and what may be put on one"],
+  ["checkCourtChange", "changing a court's match, scored or not, and the TV following it"],
   ["checkPointRefusals", "a refusal the server means, against a fault it suffered"],
   ["checkStateRev", "the polling revision misses nothing"],
   ["checkAmericanoFlow", "americano end to end"],

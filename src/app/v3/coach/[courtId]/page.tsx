@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import { serveInfo } from "@/lib/scoring/serve";
 import { ServeBadge, ServeHandover, useServeHandover } from "@/components/v3/ServeIndicator";
 import SwapMatchSheet from "@/components/v3/SwapMatchSheet";
-import { canSwapOut } from "@/lib/v3/swap";
+import { canSwapOut, isPartScored } from "@/lib/v3/swap";
 import { postWithRetry } from "@/lib/v3/retry";
 import { useOutbox } from "@/components/v3/useOutbox";
 import { enqueue as enqueuePoint, clearMatch as clearOutboxMatch, forgetConfirmed, pendingFor, popLast, queuedFor } from "@/lib/v3/outbox";
@@ -252,13 +252,13 @@ function CoachConsole({ courtId }: { courtId: number }) {
    * Re-sending is harmless in itself, since placing a match already on that slot
    * changes nothing.
    */
-  async function swapIn(matchId: string) {
+  async function swapIn(matchId: string, resetScore: boolean) {
     setError(null);
     setBusy(true);
     setSwapRetrying(false);
     const out = await postWithRetry(
       `/api/matches/${matchId}/court`,
-      { courtId, slot: "current", pin },
+      { courtId, slot: "current", pin, resetScore },
       () => setSwapRetrying(true)
     );
     setBusy(false);
@@ -646,17 +646,21 @@ function CoachConsole({ courtId }: { courtId: number }) {
 
           <ScorePad match={match} onTap={handleTap} />
 
-          <div className="grid grid-cols-3 gap-2">
+          {/* Change is here as well as on the start screen because the wrong
+              match is usually noticed a few points in, once the coach looks up
+              and the names on the TV are not the four people playing. The sheet
+              asks before it wipes anything. */}
+          <div className="grid grid-cols-4 gap-2">
             <button
               onClick={undo}
               disabled={busy}
-              className="rounded-xl border border-court-line py-3 font-display uppercase text-sm text-white/70"
+              className="rounded-xl border border-court-line py-3 font-display uppercase text-xs sm:text-sm text-white/70"
             >
               ↶ Undo
             </button>
             <Link
               href={`/scorer/${match.id}?score=1`}
-              className="rounded-xl border border-court-line py-3 font-display uppercase text-sm text-white/70 text-center"
+              className="rounded-xl border border-court-line py-3 font-display uppercase text-xs sm:text-sm text-white/70 text-center"
             >
               Edit score
             </Link>
@@ -665,9 +669,16 @@ function CoachConsole({ courtId }: { courtId: number }) {
                 setRetireOpen(true);
                 setRetireSlot(null);
               }}
-              className="rounded-xl border border-court-line py-3 font-display uppercase text-sm text-white/70"
+              className="rounded-xl border border-court-line py-3 font-display uppercase text-xs sm:text-sm text-white/70"
             >
               Retire
+            </button>
+            <button
+              onClick={() => setSwapOpen(true)}
+              disabled={busy || !canSwapOut(match)}
+              className="rounded-xl border border-court-line py-3 font-display uppercase text-xs sm:text-sm text-white/70 disabled:opacity-50"
+            >
+              ⇄ Change
             </button>
           </div>
         </div>
@@ -697,7 +708,7 @@ function CoachConsole({ courtId }: { courtId: number }) {
               disabled={busy}
               className="rounded-2xl border border-court-line text-white/70 font-display uppercase text-sm py-4 disabled:opacity-50"
             >
-              Someone missing? Change the match
+              {isPartScored(match) ? "Wrong match or someone missing? Change it" : "Someone missing? Change the match"}
             </button>
           )}
 

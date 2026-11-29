@@ -140,13 +140,13 @@ function ControlRoom() {
 
   const pct = venue.progress.total ? Math.round((venue.progress.completed / venue.progress.total) * 100) : 0;
 
-  async function swapIn(matchId: string, courtId: number) {
+  async function swapIn(matchId: string, courtId: number, resetScore: boolean) {
     setError(null);
     setBusy(true);
     setSwapRetrying(false);
     const out = await postWithRetry(
       `/api/matches/${matchId}/court`,
-      { courtId, slot: "current", pin },
+      { courtId, slot: "current", pin, resetScore },
       () => setSwapRetrying(true)
     );
     setBusy(false);
@@ -276,7 +276,7 @@ function ControlRoom() {
           retrying={swapRetrying}
           format={snapshot.tournament.format}
           discipline={snapshot.tournament.discipline}
-          onPick={(matchId) => swapIn(matchId, swapFor.courtId)}
+          onPick={(matchId, resetScore) => swapIn(matchId, swapFor.courtId, resetScore)}
           onClose={() => setSwapFor(null)}
         />
       )}

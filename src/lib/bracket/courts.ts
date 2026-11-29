@@ -196,6 +196,22 @@ async function isUnderway(prisma: DB, match: { id: string; status: string }): Pr
   return (await prisma.pointEvent.count({ where: { matchId: match.id } })) > 0;
 }
 
+export interface ManualAssignOptions {
+  /**
+   * The match being pushed off this slot has points on it, and the person
+   * changing it has said those points are to be thrown away.
+   *
+   * This is the "wrong match" case, and it is common: the queue called one
+   * pairing, the club sent another out, and the coach scored the four people in
+   * front of them against whatever names the console showed. Until this existed
+   * the only way out was to finish or retire a match nobody was playing, which
+   * puts a false result into the standings — so on the night it was done by
+   * hand in the database. The default is still to refuse: wiping a score must
+   * be something a person asked for, never a side effect of tapping a match.
+   */
+  resetScore?: boolean;
+}
+
 /**
  * Manual override: place `matchId` onto `courtId`/`slot`. If that slot is
  * already occupied, the two matches swap positions (or the displaced match
@@ -205,14 +221,25 @@ async function isUnderway(prisma: DB, match: { id: string; status: string }): Pr
  * whose players aren't decided yet, or bump a match that is already being
  * played. That last one is the important one: a coach reaching for "change the
  * match" because someone is late must never be able to take a live match off
- * its court. Relocating a live match to a *free* slot is still allowed — that
- * is a real need when a court has to be abandoned.
+ * its court by accident — so a part-scored match is only ever bumped when the
+ * caller passes `resetScore`, which wipes it back to 0–0 as it goes. Relocating
+ * a live match to a *free* slot is still allowed — that is a real need when a
+ * court has to be abandoned.
+ *
+ * "Two places at once" means two courts at once. A team that is merely queued
+ * behind another court's match is not on that court yet, and refusing the move
+ * because of it made most swaps impossible on a small night: with two courts,
+ * the queue holds a match for nearly every team. When a match is put on the
+ * front of a court, anything queued for its teams elsewhere goes back to the
+ * open queue instead, and the rebalance after the move fills that slot with
+ * somebody free.
  */
 export async function manualAssignCourt(
   prisma: DB,
   matchId: string,
   courtId: number,
-  slot: "current" | "next"
+  slot: "current" | "next",
+  opts: ManualAssignOptions = {}
 ): Promise<string[]> {
   const source = await prisma.match.findUniqueOrThrow({ where: { id: matchId } });
   if (source.status === "completed") {
@@ -244,17 +271,26 @@ export async function manualAssignCourt(
     source.player1PartnerId,
     source.player2PartnerId,
   ].filter((x): x is string => !!x);
+  const sharesATeam = sourcePlayers.flatMap((pid) => [
+    { player1Id: pid },
+    { player2Id: pid },
+    { player1PartnerId: pid },
+    { player2PartnerId: pid },
+  ]);
+  const movingIds = [source.id, ...(displacedCheck ? [displacedCheck.id] : [])];
+  // Onto the front of a court, only a team that is actually out on one blocks
+  // the move: a match in another court's "current" slot, or one already being
+  // played wherever it sits. Into a "next" slot the old strict rule stays — a
+  // team queued twice would be called to two courts by the time either is free.
   const conflict = await prisma.match.findFirst({
     where: {
       status: { not: "completed" },
       courtId: { not: null },
-      id: { notIn: [source.id, ...(displacedCheck ? [displacedCheck.id] : [])] },
-      OR: sourcePlayers.flatMap((pid) => [
-        { player1Id: pid },
-        { player2Id: pid },
-        { player1PartnerId: pid },
-        { player2PartnerId: pid },
-      ]),
+      id: { notIn: movingIds },
+      AND: [
+        { OR: sharesATeam },
+        ...(slot === "current" ? [{ OR: [{ courtSlot: "current" }, { status: "in_progress" }] }] : []),
+      ],
     },
     include: { player1: true, player2: true },
   });
@@ -264,9 +300,12 @@ export async function manualAssignCourt(
     );
   }
 
-  if (displacedCheck && displacedCheck.id !== source.id && (await isUnderway(prisma, displacedCheck))) {
+  const displaced = displacedCheck;
+  const displacedWasPlayed =
+    !!displaced && displaced.id !== source.id && (await isUnderway(prisma, displaced));
+  if (displaced && displacedWasPlayed && !opts.resetScore) {
     const live = await prisma.match.findUnique({
-      where: { id: displacedCheck.id },
+      where: { id: displaced.id },
       include: { player1: true, player2: true },
     });
     throw new Error(
@@ -274,16 +313,43 @@ export async function manualAssignCourt(
     );
   }
 
-  const displaced = displacedCheck;
   const changed: string[] = [];
 
+  // Queued for these teams on some other slot: back to the open queue, so
+  // nobody is called to a second court while they are playing on this one.
+  if (slot === "current") {
+    const queued = await prisma.match.findMany({
+      where: {
+        status: { not: "completed" },
+        courtSlot: "next",
+        id: { notIn: movingIds },
+        OR: sharesATeam,
+      },
+    });
+    for (const q of queued) {
+      await prisma.match.update({
+        where: { id: q.id },
+        data: { courtId: null, courtSlot: null, status: q.status === "scheduled" ? "ready" : q.status },
+      });
+      changed.push(q.id);
+    }
+  }
+
   if (displaced && displaced.id !== source.id) {
+    if (displacedWasPlayed) {
+      // Asked for explicitly (see `resetScore`). The match goes back as if it
+      // had never been started, so whenever it is really played it starts at
+      // 0–0 and its clock starts then too.
+      await prisma.pointEvent.deleteMany({ where: { matchId: displaced.id } });
+    }
+    const settled = displacedWasPlayed ? "scheduled" : displaced.status;
     await prisma.match.update({
       where: { id: displaced.id },
       data: {
         courtId: source.courtId,
         courtSlot: source.courtSlot,
-        status: source.courtId ? displaced.status : displaced.status === "scheduled" ? "ready" : displaced.status,
+        status: source.courtId ? settled : settled === "scheduled" ? "ready" : settled,
+        ...(displacedWasPlayed ? { startedAt: null } : {}),
       },
     });
     changed.push(displaced.id);
