@@ -51,11 +51,11 @@ function ControlContent() {
         <div className="flex items-center gap-3">
           <ClubLogo size={36} stacked={false} />
           <div>
-            <p className="font-display uppercase tracking-[0.3em] text-gold/80 text-[10px]">TV Control</p>
+            <p className="font-display uppercase tracking-[0.3em] text-gold text-xs">TV Control</p>
             <h1 className="font-display text-xl uppercase font-bold leading-none">Big Screen</h1>
           </div>
         </div>
-        <Link href="/scorer" className="text-xs text-white/40 underline underline-offset-4">
+        <Link href="/scorer" className="text-sm text-white/85 underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Scorer →
         </Link>
       </header>
@@ -63,20 +63,20 @@ function ControlContent() {
       {error && <p className="text-live text-sm text-center mb-3">{error}</p>}
 
       {isRoundRobin && (
-        <p className="text-white/40 text-xs text-center mb-6 -mt-2">
+        <p className="text-white/70 text-xs text-center mb-6 -mt-2">
           The TV shows the live standings for group tournaments — scene switching below has no effect.
         </p>
       )}
 
       {/* mode toggle */}
       <section className={`mb-6 ${isRoundRobin ? "opacity-40 pointer-events-none" : ""}`}>
-        <h2 className="font-display uppercase text-sm text-white/50 mb-2">Mode</h2>
+        <h2 className="font-display uppercase text-sm text-white/80 mb-2">Mode</h2>
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => send({ mode: "auto" })}
             disabled={busy}
             className={`rounded-xl py-4 font-display uppercase border ${
-              mode === "auto" ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/60"
+              mode === "auto" ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/85"
             }`}
           >
             ▶ Auto rotate
@@ -85,13 +85,13 @@ function ControlContent() {
             onClick={() => send({ mode: "pinned", sceneId: activeSceneId })}
             disabled={busy}
             className={`rounded-xl py-4 font-display uppercase border ${
-              mode === "pinned" ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/60"
+              mode === "pinned" ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/85"
             }`}
           >
             ⏸ Hold scene
           </button>
         </div>
-        <p className="text-white/40 text-xs mt-2 text-center">
+        <p className="text-white/70 text-xs mt-2 text-center">
           {mode === "auto" ? "TV cycles through all scenes automatically." : "TV is holding on the selected scene."}
         </p>
       </section>
@@ -110,7 +110,7 @@ function ControlContent() {
 
       {/* scene picker */}
       <section className={isRoundRobin ? "opacity-40 pointer-events-none" : ""}>
-        <h2 className="font-display uppercase text-sm text-white/50 mb-2">Jump to scene</h2>
+        <h2 className="font-display uppercase text-sm text-white/80 mb-2">Jump to scene</h2>
         <div className="flex flex-col gap-2">
           {TV_SCENES.map((s) => {
             const isActive = s.id === activeSceneId;
@@ -125,7 +125,7 @@ function ControlContent() {
                 }`}
               >
                 <span className="font-display uppercase text-sm">{s.label}</span>
-                <span className="text-xs uppercase tracking-widest text-gold/70">
+                <span className="text-xs uppercase tracking-widest text-gold/85">
                   {isHeld ? "● held" : isActive ? "on air" : ""}
                 </span>
               </button>
@@ -134,7 +134,7 @@ function ControlContent() {
         </div>
       </section>
 
-      <p className="text-white/30 text-xs text-center mt-8">
+      <p className="text-white/65 text-xs text-center mt-8">
         {snapshot.progress.completed} of {snapshot.progress.total} matches complete
       </p>
     </main>

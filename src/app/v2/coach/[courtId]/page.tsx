@@ -395,7 +395,9 @@ function CoachConsole({ courtId }: { courtId: number }) {
     const expectedLastSeq = useV2Store.getState().serverPointsFor(match.id);
     const out = await postWithRetry<{ removed: boolean }>(
       `/api/matches/${match.id}/undo`,
-      { pin, expectedLastSeq: expectedLastSeq || undefined },
+      // `reopen` makes taking a result back safe to repeat. Without it, a second
+      // attempt finds the match open again and removes a point from it.
+      { pin, expectedLastSeq: expectedLastSeq || undefined, reopen: match.status === "completed" || undefined },
       () => setCourtRetrying(true)
     );
     setBusy(false);

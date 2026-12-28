@@ -22,7 +22,10 @@ import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
 const PORT = Number(process.env.DEV_DB_PORT || 5433);
 
-const db = await PGlite.create("./.pglite-dev");
+/** Where the data lives. The check runner points this at a throwaway folder. */
+const DIR = process.env.DEV_DB_DIR || "./.pglite-dev";
+
+const db = await PGlite.create(DIR);
 const server = new PGLiteSocketServer({
   db,
   port: PORT,
@@ -32,7 +35,7 @@ const server = new PGLiteSocketServer({
 });
 await server.start();
 console.log(`Dev Postgres (PGlite) listening on postgresql://postgres:postgres@127.0.0.1:${PORT}/postgres`);
-console.log(`Data dir: .pglite-dev  ·  delete it for a clean slate`);
+console.log(`Data dir: ${DIR}  ·  delete it for a clean slate`);
 
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, async () => {

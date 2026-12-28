@@ -49,8 +49,8 @@ export default function WaitingScreen({ courtLabel }: { courtLabel: string }) {
       </motion.div>
 
       <p
-        className="absolute bottom-[3vh] font-display uppercase tracking-[0.3em] text-white/20"
-        style={{ fontSize: "clamp(0.55rem, 1vw, 1rem)" }}
+        className="absolute bottom-[3vh] font-display uppercase tracking-[0.3em] text-white/55"
+        style={{ fontSize: "clamp(0.75rem, 1.35vw, 1.35rem)" }}
       >
         {courtLabel}
       </p>

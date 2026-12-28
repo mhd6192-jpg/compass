@@ -36,19 +36,19 @@ export default function HistoryPage() {
         <ClubLogo size={44} />
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase">Past events</h1>
-          <p className="text-white/50 mt-2 text-sm">
+          <p className="text-white/80 mt-2 text-sm">
             Every finished tournament is kept here automatically when the draw is reset.
           </p>
         </div>
       </header>
 
       {events === null ? (
-        <p className="text-white/40 text-center py-10">Loading…</p>
+        <p className="text-white/70 text-center py-10">Loading…</p>
       ) : events.length === 0 ? (
         <div className="rounded-2xl border border-court-line bg-court-panel p-8 text-center">
           <p className="text-4xl mb-3">📁</p>
           <p className="font-display uppercase text-lg mb-2">Nothing here yet</p>
-          <p className="text-white/45 text-sm">
+          <p className="text-white/70 text-sm">
             When you reset a tournament that has results, it is saved here first — so starting the next event no
             longer loses the last one.
           </p>
@@ -63,26 +63,26 @@ export default function HistoryPage() {
             >
               <span className="flex-1 min-w-0">
                 <span className="block font-display uppercase text-base truncate">{e.label}</span>
-                <span className="block text-white/40 text-xs mt-0.5">
+                <span className="block text-white/70 text-xs mt-0.5">
                   {e.formatName} · {e.entrants} entrants · {e.matches} matches · {e.scoring}
                 </span>
               </span>
-              <span className="text-white/25 text-xl shrink-0">›</span>
+              <span className="text-white/55 text-xl shrink-0">›</span>
             </Link>
           ))}
         </div>
       )}
 
       <div className="flex items-center justify-center gap-4 mt-8">
-        <Link href="/" className="text-white/35 text-sm underline underline-offset-4">
+        <Link href="/" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Home
         </Link>
-        <span className="text-white/15">·</span>
-        <Link href="/players" className="text-white/35 text-sm underline underline-offset-4">
+        <span className="text-white/55">·</span>
+        <Link href="/players" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Players
         </Link>
-        <span className="text-white/15">·</span>
-        <Link href="/setup" className="text-white/35 text-sm underline underline-offset-4">
+        <span className="text-white/55">·</span>
+        <Link href="/setup" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Set up an event
         </Link>
       </div>

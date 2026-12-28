@@ -24,7 +24,7 @@ import { archiveCurrentTournament } from "../src/lib/archive";
 import { alhayatConfigured, memberIdsFor, socialsOn } from "../src/lib/alhayat";
 import type { MatchDTO } from "../src/lib/types";
 
-const DB_URL = "postgresql://postgres:postgres@127.0.0.1:5433/postgres?connection_limit=1";
+const DB_URL = `postgresql://postgres:postgres@127.0.0.1:${process.env.DEV_DB_PORT || 5433}/postgres?connection_limit=1`;
 const prisma = new PrismaClient({ datasources: { db: { url: DB_URL } } });
 
 let failures = 0;

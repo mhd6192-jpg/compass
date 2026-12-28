@@ -10,7 +10,7 @@ export default function LeaderboardScene({ matches, progress }: { matches: Match
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-6 max-w-4xl mx-auto w-full">
       <div className="w-full max-w-sm">
-        <p className="text-center text-white/30 font-display uppercase tracking-widest text-xs mb-2">Tournament Progress</p>
+        <p className="text-center text-white/65 font-display uppercase tracking-widest text-xs mb-2">Tournament Progress</p>
         <ProgressBar completed={progress.completed} total={progress.total} />
       </div>
 
@@ -23,7 +23,7 @@ export default function LeaderboardScene({ matches, progress }: { matches: Match
               {c.championName ? (
                 <p className="text-gold font-display font-bold text-sm truncate">🏆 {c.championName}</p>
               ) : (
-                <p className="text-white/25 text-xs">Undecided</p>
+                <p className="text-white/55 text-xs">Undecided</p>
               )}
             </div>
           );
@@ -34,9 +34,9 @@ export default function LeaderboardScene({ matches, progress }: { matches: Match
         <div className="rounded-2xl border border-gold/40 bg-gold/5 px-6 py-4 text-center">
           <p className="text-gold font-display uppercase tracking-widest text-xs mb-1">⚡ Fastest Match of the Day</p>
           <p className="font-display text-xl font-bold">
-            {fastest.winnerName} <span className="text-white/40">def.</span> {fastest.loserName}
+            {fastest.winnerName} <span className="text-white/70">def.</span> {fastest.loserName}
           </p>
-          <p className="text-white/40 text-sm mt-1">{formatDuration(fastest.durationMs)} on court</p>
+          <p className="text-white/70 text-sm mt-1">{formatDuration(fastest.durationMs)} on court</p>
         </div>
       )}
     </div>

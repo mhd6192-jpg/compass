@@ -28,7 +28,7 @@ function Table({ rows, offset, final }: { rows: StandingsRow[]; offset: number; 
     <table className="w-full">
       <thead>
         {/* Spelled out rather than P/W/L — spectators read this from across the court. */}
-        <tr className="text-white/60 text-left uppercase text-[0.5em] tracking-[0.12em]">
+        <tr className="text-white/85 text-left uppercase text-[0.5em] tracking-[0.12em]">
           <th className="pb-[0.6em] pr-[0.6em]">#</th>
           <th className="pb-[0.6em]">Team</th>
           <th className="pb-[0.6em] px-[0.5em] text-center">Played</th>
@@ -43,14 +43,14 @@ function Table({ rows, offset, final }: { rows: StandingsRow[]; offset: number; 
           const leader = final && rank === 0;
           return (
             <tr key={r.id} className={`border-t border-white/10 ${leader ? "bg-gold/10" : ""}`}>
-              <td className={`py-[0.4em] pr-[0.3em] font-mono ${leader ? "text-gold" : "text-white/50"}`}>{rank + 1}</td>
+              <td className={`py-[0.4em] pr-[0.3em] font-mono ${leader ? "text-gold" : "text-white/80"}`}>{rank + 1}</td>
               <td className={`py-[0.4em] font-display uppercase ${leader ? "text-gold font-bold" : "text-white"}`}>{r.name}</td>
               <td className="py-[0.4em] px-[0.25em] text-center text-white/80">{r.played}</td>
               <td className="py-[0.4em] px-[0.25em] text-center text-gold font-bold">{r.won}</td>
               <td className="py-[0.4em] px-[0.25em] text-center text-white/70">{r.lost}</td>
               <td className="py-[0.4em] px-[0.25em] text-center tabular-nums text-white/90">
                 {r.pointsFor}
-                <span className="hidden sm:inline text-white/40">-{r.pointsAgainst}</span>
+                <span className="hidden sm:inline text-white/70">-{r.pointsAgainst}</span>
               </td>
             </tr>
           );
@@ -139,7 +139,7 @@ export default function RoundRobinStandings({
     <div className="rounded-2xl border border-court-line bg-court-panel p-4 sm:p-6 flex-1 min-h-0 flex flex-col overflow-hidden">
       <div className="flex items-baseline justify-between gap-3 mb-3 shrink-0">
         <h2 className="font-display uppercase text-xl sm:text-2xl text-gold">{title}</h2>
-        <p className="text-white/50 text-[10px] sm:text-xs uppercase tracking-wide text-right">
+        <p className="text-white/80 text-xs sm:text-xs uppercase tracking-wide text-right">
           {note ?? (findDecider(matches) ? "Top two settled by the deciding final" : "Ties broken by points scored")}
         </p>
       </div>

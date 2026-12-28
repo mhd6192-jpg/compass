@@ -35,8 +35,11 @@ export async function ensureSemifinals(tx: Tx, config: ScoringConfig): Promise<s
   if (semis.length < 2) return [];
   if (semis.some((m) => m.player1Id || m.player2Id)) return []; // already seeded
 
+  // Somebody who has gone home keeps their line in the table, but the place in
+  // the semifinal goes to the best who can still play it.
+  const gone = new Set(rows.flatMap((m) => [m.player1, m.player2]).flatMap((p) => (p?.withdrawnAt ? [p.id] : [])));
   const tableOf = (bracket: string) =>
-    computeStandings(rows.filter((m) => m.bracket === bracket).map((m) => buildMatchDTO(m, config)));
+    computeStandings(rows.filter((m) => m.bracket === bracket).map((m) => buildMatchDTO(m, config))).filter((s) => !gone.has(s.id));
   const a = tableOf("GA");
   const b = tableOf("GB");
   if (a.length < 2 || b.length < 2) return [];

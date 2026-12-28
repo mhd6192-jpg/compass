@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { generateSkeleton } from "./skeleton";
 import { generateRoundRobin } from "./roundRobin";
 import { generateTwoGroup } from "./twoGroup";
@@ -15,6 +15,10 @@ import { TiebreakMode, TournamentFormat, isRotatingPartners } from "../types";
 import { defaultRoundsFor, validateField } from "./formats";
 import { resetV2State } from "../v2/reset";
 import { resolveMembers } from "../members";
+import { meetingKey, type CarriedMatch } from "./carry";
+import { getScoringConfig } from "./config";
+import { ensureDecider } from "./decider";
+import { ensureSemifinals } from "./qualify";
 
 export type { TournamentFormat };
 
@@ -57,6 +61,68 @@ export interface SeedOptions {
    * needing that system to be reachable again.
    */
   socialEntrants?: { name: string; memberId: string | null }[] | null;
+  /**
+   * Draw again over an event that is already running (see ./drawChange).
+   *
+   * Without it a running event refuses to be seeded, which is what stops a second
+   * organiser pressing Start on a night that is under way.
+   */
+  redraw?: boolean;
+  /**
+   * Results from the draw being replaced, for the meetings this one also has.
+   *
+   * Asked for inside the transaction, just before the old draw is deleted, so a
+   * point scored a moment earlier is not lost between the reading and the wiping.
+   */
+  carry?: (tx: Prisma.TransactionClient) => Promise<CarriedMatch[]>;
+}
+
+/** Writes earlier results into the meetings of the new draw that already happened. */
+async function carryResults(tx: Prisma.TransactionClient, carry: CarriedMatch[]): Promise<void> {
+  const rows = await tx.match.findMany({
+    where: { player1Id: { not: null }, player2Id: { not: null } },
+    include: { player1: true, player2: true },
+  });
+  const open = new Map(rows.map((m) => [meetingKey(m.player1!.name, m.player2!.name), m]));
+  const courts = new Set((await tx.court.findMany()).map((c) => c.id));
+
+  for (const old of carry) {
+    const key = meetingKey(old.side1, old.side2);
+    const m = open.get(key);
+    if (!m) continue;
+    // One result per meeting: a play-off between two who had already met in the
+    // group belongs to a table that no longer exists.
+    open.delete(key);
+
+    const turned = meetingKey(old.side1, "") !== meetingKey(m.player1!.name, "");
+    const slot = (s: number) => (turned ? 3 - s : s);
+    await tx.pointEvent.createMany({
+      data: old.points.map((p, i) => ({ matchId: m.id, seq: i + 1, slot: slot(p.slot), createdAt: p.createdAt })),
+    });
+    const onCourt = !old.winner && old.courtId !== null && courts.has(old.courtId);
+    await tx.match.update({
+      where: { id: m.id },
+      data: {
+        startedAt: old.startedAt,
+        ...(old.winner
+          ? {
+              status: "completed",
+              winnerId: slot(old.winner) === 1 ? m.player1Id : m.player2Id,
+              loserId: slot(old.winner) === 1 ? m.player2Id : m.player1Id,
+              forcedEnd: old.forcedEnd,
+              forcedEndReason: old.forcedEndReason,
+              completedAt: old.completedAt,
+            }
+          : onCourt
+          ? { status: "in_progress", courtId: old.courtId, courtSlot: "current" }
+          : {}),
+      },
+    });
+  }
+
+  const config = await getScoringConfig(tx);
+  await ensureDecider(tx, config);
+  await ensureSemifinals(tx, config);
 }
 
 export async function seedTournament(client: PrismaClient, names: string[], opts: SeedOptions) {
@@ -86,9 +152,11 @@ export async function seedTournament(client: PrismaClient, names: string[], opts
   return client.$transaction(
     async (tx) => {
       const existing = await tx.tournamentConfig.findUnique({ where: { id: "default" } });
-      if (existing && existing.status !== "setup") {
+      if (existing && existing.status !== "setup" && !opts.redraw) {
         throw new Error("Tournament already started — cannot re-seed");
       }
+
+      const carry = (await opts.carry?.(tx)) ?? [];
 
       await tx.pointEvent.deleteMany({});
       await tx.match.deleteMany({});
@@ -269,9 +337,11 @@ export async function seedTournament(client: PrismaClient, names: string[], opts
       }
 
       await seedConfig(tx);
+      if (carry.length) await carryResults(tx, carry);
 
       await rebalanceCourts(tx);
     },
-    { timeout: 20000 }
+    // Replacing a running event deletes an evening of points first.
+    { maxWait: 10_000, timeout: opts.redraw ? 40_000 : 20_000 }
   );
 }

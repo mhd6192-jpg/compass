@@ -47,7 +47,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-court-line bg-court-panel px-4 py-3 text-center">
       <div className="font-display text-2xl text-gold tabular-nums">{value}</div>
-      <div className="text-white/35 text-[11px] uppercase tracking-wider mt-0.5">{label}</div>
+      <div className="text-white/65 text-xs uppercase tracking-wider mt-0.5">{label}</div>
     </div>
   );
 }
@@ -154,7 +154,7 @@ export default function PlayerPage() {
     );
   }
 
-  if (!detail) return <main className="min-h-screen p-8 text-center text-white/40">Loading…</main>;
+  if (!detail) return <main className="min-h-screen p-8 text-center text-white/70">Loading…</main>;
 
   const { member, results } = detail;
   const played = results.reduce((n, r) => n + r.played, 0);
@@ -172,7 +172,7 @@ export default function PlayerPage() {
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase">{member.name}</h1>
           {aliases.length > 0 && (
-            <p className="text-white/35 mt-1 text-xs">also entered as {aliases.join(", ")}</p>
+            <p className="text-white/65 mt-1 text-xs">also entered as {aliases.join(", ")}</p>
           )}
         </div>
       </header>
@@ -185,7 +185,7 @@ export default function PlayerPage() {
       </div>
 
       {results.length === 0 ? (
-        <p className="text-white/40 text-center py-8 text-sm">No finished events yet.</p>
+        <p className="text-white/70 text-center py-8 text-sm">No finished events yet.</p>
       ) : (
         <div className="grid gap-2">
           {results.map((r) => (
@@ -194,27 +194,27 @@ export default function PlayerPage() {
               href={`/history/${r.eventId}`}
               className="rounded-xl border border-court-line bg-court-panel p-4 flex items-center gap-4 hover:border-gold/60 transition-colors"
             >
-              <span className={`font-display text-xl tabular-nums w-12 shrink-0 ${r.rank === 1 ? "text-gold" : "text-white/40"}`}>
+              <span className={`font-display text-xl tabular-nums w-12 shrink-0 ${r.rank === 1 ? "text-gold" : "text-white/70"}`}>
                 {ordinal(r.rank)}
               </span>
               <span className="flex-1 min-w-0">
                 <span className="block font-display uppercase text-sm truncate">{r.label}</span>
-                <span className="block text-white/40 text-xs mt-0.5">
+                <span className="block text-white/70 text-xs mt-0.5">
                   {whenLabel(r.endedAt)} · {r.formatName} · of {r.entrants} · won {r.won} of {r.played} ·{" "}
                   {r.pointsFor} {r.tallyUnit}
                 </span>
               </span>
-              <span className="text-white/25 text-xl shrink-0">›</span>
+              <span className="text-white/55 text-xl shrink-0">›</span>
             </Link>
           ))}
         </div>
       )}
 
       <details className="mt-8 rounded-2xl border border-court-line bg-court-panel/60 p-4">
-        <summary className="text-white/40 text-xs cursor-pointer font-display uppercase tracking-wider">
+        <summary className="text-white/70 text-xs cursor-pointer font-display uppercase tracking-wider">
           Organiser tools
         </summary>
-        <p className="text-white/35 text-xs mt-3">
+        <p className="text-white/65 text-xs mt-3">
           Players are matched to their record by name as a draw is seeded, so one typo makes two people out of one.
           These two fix that. Both need the organiser PIN.
         </p>
@@ -230,7 +230,7 @@ export default function PlayerPage() {
         />
 
         <div className="mt-4 grid gap-2">
-          <label className="text-white/40 text-xs">Correct the name</label>
+          <label className="text-white/70 text-xs">Correct the name</label>
           <div className="flex gap-2">
             <input
               value={rename}
@@ -249,7 +249,7 @@ export default function PlayerPage() {
 
         {others.length > 0 && (
           <div className="mt-4 grid gap-2">
-            <label className="text-white/40 text-xs">
+            <label className="text-white/70 text-xs">
               Same person, entered under another name — fold their record into this one
             </label>
             <div className="flex gap-2">
@@ -273,7 +273,7 @@ export default function PlayerPage() {
                 Merge
               </button>
             </div>
-            <p className="text-white/25 text-[11px]">
+            <p className="text-white/55 text-xs">
               The player you pick is deleted and their events move here. This cannot be undone.
             </p>
           </div>
@@ -283,11 +283,11 @@ export default function PlayerPage() {
       </details>
 
       <div className="flex items-center justify-center gap-4 mt-8">
-        <button onClick={() => router.back()} className="text-white/35 text-sm underline underline-offset-4">
+        <button onClick={() => router.back()} className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Back
         </button>
-        <span className="text-white/15">·</span>
-        <Link href="/players" className="text-white/35 text-sm underline underline-offset-4">
+        <span className="text-white/55">·</span>
+        <Link href="/players" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           All players
         </Link>
       </div>

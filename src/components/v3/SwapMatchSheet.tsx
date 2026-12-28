@@ -80,7 +80,7 @@ export default function SwapMatchSheet({
       <header className="shrink-0 flex items-center justify-between gap-3 px-4 py-4 border-b border-court-line">
         <div className="min-w-0">
           <h2 className="font-display uppercase font-bold text-lg">Change the match</h2>
-          <p className="text-white/45 text-xs truncate">
+          <p className="text-white/70 text-xs truncate">
             Court {courtId} · replacing {outgoingName}
             {scored ? ` (${scoreText})` : ""}
           </p>
@@ -98,7 +98,7 @@ export default function SwapMatchSheet({
         {scored && (
           <div className="rounded-2xl border border-gold/50 bg-gold/10 p-4">
             <p className="font-display uppercase text-gold text-sm">Already scored: {scoreText}</p>
-            <p className="text-white/60 text-xs mt-1">
+            <p className="text-white/85 text-xs mt-1">
               Only change it if this is the wrong match. Its score is wiped, and {outgoingName} goes back in the
               queue to be played later from 0–0.
             </p>
@@ -108,7 +108,7 @@ export default function SwapMatchSheet({
         {options.length === 0 && (
           <div className="rounded-2xl border border-court-line bg-court-panel p-6 text-center">
             <p className="font-display uppercase text-white/70">No other match can start here</p>
-            <p className="text-white/40 text-xs mt-2">
+            <p className="text-white/70 text-xs mt-2">
               Every other match is either finished, already being played, or involves a {entrant} that is on another court.
             </p>
           </div>
@@ -129,20 +129,20 @@ export default function SwapMatchSheet({
             >
               <div className="flex items-center justify-between gap-2 mb-2">
                 <BracketBadge bracket={m.bracket} roundName={m.roundName} size="sm" />
-                {where && <span className="text-white/35 text-[11px] uppercase tracking-wider shrink-0">{where}</span>}
+                {where && <span className="text-white/85 text-sm uppercase tracking-wider shrink-0">{where}</span>}
               </div>
               {picked === m.id && retrying && (
-                <p className="font-display uppercase tracking-[0.2em] text-gold text-[11px] mb-1">Reconnecting…</p>
+                <p className="font-display uppercase tracking-[0.2em] text-gold text-xs mb-1">Reconnecting…</p>
               )}
               <p className="font-display font-bold uppercase text-lg break-words leading-tight">
                 {m.player1?.name ?? "TBD"}
               </p>
-              <p className="text-gold/60 font-display uppercase text-xs my-0.5">vs</p>
+              <p className="text-gold/85 font-display uppercase text-xs my-0.5">vs</p>
               <p className="font-display font-bold uppercase text-lg break-words leading-tight">
                 {m.player2?.name ?? "TBD"}
               </p>
               {bumps.map((b) => (
-                <p key={b.id} className="text-white/40 text-[11px] mt-2">
+                <p key={b.id} className="text-white/70 text-xs mt-2">
                   Takes {b.player1?.name ?? "TBD"} v {b.player2?.name ?? "TBD"} out of court {b.courtId}&apos;s queue
                 </p>
               ))}
@@ -152,13 +152,13 @@ export default function SwapMatchSheet({
 
         {blocked.length > 0 && (
           <>
-            <p className="font-display uppercase text-white/30 text-xs tracking-widest mt-3">Not available</p>
+            <p className="font-display uppercase text-white/85 text-sm tracking-widest mt-3">Not available</p>
             {blocked.map((m) => (
               <div key={m.id} className="rounded-2xl border border-white/5 bg-white/[0.02] p-3 opacity-60">
-                <p className="text-white/50 text-sm truncate">
+                <p className="text-white/80 text-sm truncate">
                   {m.player1?.name ?? "TBD"} vs {m.player2?.name ?? "TBD"}
                 </p>
-                <p className="text-white/30 text-[11px] mt-1">
+                <p className="text-white/85 text-sm mt-1">
                   {m.status === "in_progress"
                     ? "Being played right now"
                     : !m.player1 || !m.player2
@@ -186,7 +186,7 @@ export default function SwapMatchSheet({
               at 0–0?
             </p>
             {retrying && (
-              <p className="font-display uppercase tracking-[0.2em] text-gold text-[11px] text-center">Reconnecting…</p>
+              <p className="font-display uppercase tracking-[0.2em] text-gold text-xs text-center">Reconnecting…</p>
             )}
             <div className="flex gap-2">
               <button
@@ -209,7 +209,7 @@ export default function SwapMatchSheet({
             </div>
           </div>
         ) : (
-          <p className="text-white/35 text-xs text-center">
+          <p className="text-white/85 text-sm text-center">
             The match you replace goes back in the queue, so no {entrant} loses their place. If the TV is live, it
             switches to the new match.
           </p>

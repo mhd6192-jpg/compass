@@ -27,6 +27,9 @@ async function loadGroupDTOs(tx: Tx, config: ScoringConfig) {
  * the same tiebreak the table already uses — so there is always exactly one
  * deciding match rather than a whole mini-bracket.
  *
+ * Somebody who has gone home can still be level at the top, and keeps their line
+ * in the table, but the play-off is between two who are here to play it.
+ *
  * Idempotent: does nothing if a play-off already exists, or if the group is
  * unfinished, or if the leader is clear.
  */
@@ -39,8 +42,9 @@ export async function ensureDecider(tx: Tx, config: ScoringConfig): Promise<stri
   if (rows.some((m) => !isDeciderRow(m) && m.status !== "completed")) return null; // group still running
 
   const standings = computeStandings(dtos);
-  const [first, second] = standings;
-  if (!first || !second || first.won !== second.won) return null; // outright winner
+  const gone = new Set(rows.flatMap((m) => [m.player1, m.player2]).flatMap((p) => (p?.withdrawnAt ? [p.id] : [])));
+  const [first, second] = standings.filter((s) => s.won === standings[0].won && !gone.has(s.id));
+  if (!first || !second) return null; // outright winner, or nobody left to play them
 
   const created = await tx.match.create({
     data: {

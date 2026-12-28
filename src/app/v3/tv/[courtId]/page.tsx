@@ -24,7 +24,7 @@ function TvContent({ courtId }: { courtId: number }) {
       <div className="h-screen flex flex-col items-center justify-center gap-6 text-center px-8">
         <ClubLogo size={64} />
         <h1 className="font-display uppercase text-2xl sm:text-4xl">Waiting for the draw to be seeded</h1>
-        <p className="text-white/40">
+        <p className="text-white/70">
           {courtLabel} · this screen wakes up as soon as the tournament starts
         </p>
       </div>
@@ -35,7 +35,7 @@ function TvContent({ courtId }: { courtId: number }) {
     return (
       <div className="h-screen flex flex-col items-center justify-center gap-5 text-center px-8">
         <h1 className="font-display uppercase text-2xl">Court {courtId} is not in this tournament</h1>
-        <p className="text-white/50">Courts in play: {snapshot.courts.map((c) => c.id).join(", ") || "none"}</p>
+        <p className="text-white/80">Courts in play: {snapshot.courts.map((c) => c.id).join(", ") || "none"}</p>
         <Link href="/v3" className="text-gold underline underline-offset-4 font-display uppercase">
           Back to the hub
         </Link>
@@ -124,7 +124,7 @@ export default function CourtTvPage() {
 
   if (!Number.isInteger(courtId)) {
     return (
-      <div className="h-screen flex items-center justify-center text-white/50">
+      <div className="h-screen flex items-center justify-center text-white/80">
         Bad court in the URL — try <span className="text-gold ml-1">/v3/tv/2</span>
       </div>
     );

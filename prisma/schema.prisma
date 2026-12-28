@@ -447,3 +447,58 @@ model MemberResult {
   @@index([memberId])
   @@index([endedAt])
 }
+
+/// A social from the club's admin system, as last read.
+///
+/// These three tables are a copy, kept so the people who come to socials can be
+/// searched and added to a draw in one tap, months of them at once, without
+/// asking the admin system for every one of those nights each time. Nothing here
+/// is edited by hand and nothing is lost by emptying them: the next read fills
+/// them again.
+model SocialEvent {
+  /// The admin system's own id.
+  id              String   @id
+  name            String
+  startAt         DateTime
+  registeredCount Int      @default(0)
+
+  /// When its registration list was last read. Null until it has been.
+  entrantsReadAt DateTime?
+
+  attendances SocialAttendance[]
+
+  @@index([startAt])
+}
+
+/// Somebody who has registered for a social.
+model SocialPerson {
+  id String @id @default(cuid())
+
+  /// `m:<member id>` for a member, `g:<name>` for a guest. A member who changes
+  /// their name stays one person; a guest only has a name to go by.
+  key String @unique
+
+  name     String
+  nameKey  String
+  memberId String?
+  /// Coach-assigned level, where the admin system has one.
+  ntrp     Float?
+
+  /// The date of the social the name and level were taken from. Lists are read
+  /// newest first, so without it last year's spelling would replace today's.
+  asOf DateTime
+
+  attendances SocialAttendance[]
+
+  @@index([nameKey])
+}
+
+model SocialAttendance {
+  personId String
+  person   SocialPerson @relation(fields: [personId], references: [id], onDelete: Cascade)
+  eventId  String
+  event    SocialEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([personId, eventId])
+  @@index([eventId])
+}

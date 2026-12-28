@@ -310,6 +310,14 @@ export function formatSpec(format: string | undefined): FormatSpec {
   return (isTournamentFormat(format) ? FORMATS[format] : FORMATS.compass) as FormatSpec;
 }
 
+/**
+ * What a format is called where it is already running: "Americano", not
+ * "Americano (rotating partners)". The explanation is for somebody choosing.
+ */
+export function formatName(format: string | undefined): string {
+  return formatSpec(format).title.replace(/ \(.*\)$/, "");
+}
+
 /** Formats in one family, in registry order. */
 export function formatsInFamily(family: FormatFamily): Array<{ id: TournamentFormat; spec: FormatSpec }> {
   return FORMAT_IDS.filter((id) => (FORMATS[id] as FormatSpec).family === family).map((id) => ({

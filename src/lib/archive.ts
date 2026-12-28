@@ -16,6 +16,7 @@ import { getFullSnapshot } from "./bracket/dto";
 import { memberIdsFor, pushSocialResults } from "./alhayat";
 import { computeStandings, computeTeamStandings, type StandingsRow } from "./standings";
 import { computePodium } from "./v2/podium";
+import { isMissingTable } from "./v2/reset";
 import type { AwardDTO } from "./v2/stage";
 import { formatMatchScoreLine } from "./scoring/format";
 import { formatSpec } from "./bracket/formats";
@@ -295,10 +296,53 @@ export async function buildArchive(prisma: PrismaClient, label?: string): Promis
   };
 }
 
+/** Marks the record of a draw that was changed into another one part way through. */
+const HALF = " (before the draw changed)";
+
+/**
+ * The reference the club's system knows this evening by.
+ *
+ * Results are sent under the id of the record they came from, so saving twice
+ * updates one entry over there. Changing the draw starts a new record, and if
+ * the first half had already been sent, the same social would show two sets of
+ * results. So an evening keeps the reference it started with, however many times
+ * its draw was changed.
+ */
+async function eveningRef(prisma: PrismaClient, row: { id: string; startedAt: Date | null; socialEventId: string | null }): Promise<string> {
+  if (!row.startedAt) return row.id;
+  const earlier = await prisma.archivedTournament.findMany({
+    where: { socialEventId: row.socialEventId, startedAt: { lt: row.startedAt } },
+    orderBy: { startedAt: "desc" },
+    select: { id: true, label: true },
+  });
+  let ref = row.id;
+  for (const e of earlier) {
+    if (!e.label.endsWith(HALF)) break;
+    ref = e.id;
+  }
+  return ref;
+}
+
 /** Writes the archive, if there is anything to write. Returns its id, or null. */
-export async function archiveCurrentTournament(prisma: PrismaClient, label?: string): Promise<string | null> {
+export async function archiveCurrentTournament(
+  prisma: PrismaClient,
+  label?: string,
+  opts: {
+    /**
+     * The draw is about to be changed into another one, so this is the first half
+     * of a night. It is worth keeping and worth reading back, but nobody won it:
+     * it stays out of the season table and is not sent to the club's system,
+     * which will hear about the evening when it ends.
+     */
+    unfinished?: boolean;
+  } = {}
+): Promise<string | null> {
   const payload = await buildArchive(prisma, label);
   if (!payload) return null;
+  if (opts.unfinished) {
+    payload.label += HALF;
+    payload.members = [];
+  }
 
   // Whether the organiser actually typed a name. `buildArchive` has already
   // filled in a default, which must not be allowed to overwrite a name they
@@ -331,10 +375,14 @@ export async function archiveCurrentTournament(prisma: PrismaClient, label?: str
       ? await prisma.archivedTournament.findFirst({ where: { startedAt: payload.startedAt } })
       : null;
 
+    // A name the organiser gave earlier stays. Only whether it is half a night
+    // can change, and it can change both ways: the draw may fail to be changed
+    // after this was written, and then the same record becomes the whole evening.
+    const was = existing?.label.endsWith(HALF) ? existing.label.slice(0, -HALF.length) : existing?.label;
     const row = existing
       ? await prisma.archivedTournament.update({
           where: { id: existing.id },
-          data: named ? { ...fields, label: payload.label } : fields,
+          data: { ...fields, label: named ? payload.label : `${was}${opts.unfinished ? HALF : ""}` },
         })
       : await prisma.archivedTournament.create({
           data: { ...fields, label: payload.label, startedAt: payload.startedAt },
@@ -361,14 +409,14 @@ export async function archiveCurrentTournament(prisma: PrismaClient, label?: str
     //
     // Last, after the record is safely written, and allowed to fail silently:
     // this is a copy going somewhere else, and the night's results are already
-    // kept here. `row.id` is the ref, which is what makes saving mid-evening
-    // and again at the end update one entry over there rather than leave two
-    // accounts of the same social.
+    // kept here. One ref for the evening is what makes saving part way
+    // through and again at the end update one entry over there rather than leave
+    // two accounts of the same social.
     //
     // Awaited rather than left running, because on a serverless function a
     // promise nobody waits for is killed when the response is sent — the
     // request this runs inside is the only thing keeping it alive.
-    if (payload.socialEventId) {
+    if (payload.socialEventId && !opts.unfinished) {
       try {
         // One shape for both tables, so the team formats cannot quietly get a
         // thinner version of the same thing.
@@ -385,7 +433,7 @@ export async function archiveCurrentTournament(prisma: PrismaClient, label?: str
           }));
 
         await pushSocialResults(payload.socialEventId, {
-          eventRef: row.id,
+          eventRef: await eveningRef(prisma, row),
           format: payload.format,
           formatName: payload.formatName,
           scoring: payload.scoring,
@@ -404,7 +452,13 @@ export async function archiveCurrentTournament(prisma: PrismaClient, label?: str
     }
 
     return row.id;
-  } catch {
+  } catch (e) {
+    // The draw about to be changed takes these results with it, and nobody is in
+    // a hurry: a night that could not be saved this second is one to try again.
+    // Only a database that has never had the table goes ahead without a record.
+    if (opts.unfinished && !isMissingTable(e)) {
+      throw new Error("The results so far could not be saved, so the draw has not been changed. Try again in a moment.");
+    }
     // A database without the table yet must not make resetting impossible —
     // losing the archive is bad, being unable to start the next event is worse.
     return null;

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Confetti from "@/components/display/Confetti";
+import BigName, { bigNameSize } from "./BigName";
 import Trophy from "./Trophy";
 import { ClubMark } from "@/components/shared/ClubLogo";
 import { BRACKET_STYLE } from "@/lib/bracketStyle";
@@ -109,8 +110,8 @@ export default function WinnerScreen({
             />
 
             <p
-              className="font-display uppercase tracking-[0.3em] text-white/35"
-              style={{ fontSize: "clamp(0.65rem, 1.3vw, 1.4rem)" }}
+              className="font-display uppercase tracking-[0.3em] text-white/65"
+              style={{ fontSize: "clamp(0.78rem, 1.76vw, 1.89rem)" }}
             >
               {courtLabel} · <span className={style.text}>{match.roundName}</span>
             </p>
@@ -153,28 +154,35 @@ export default function WinnerScreen({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ type: "spring", bounce: 0.4, delay: 0.28 }}
               className="v3-shine font-display font-bold uppercase text-gold text-shadow-glow mt-[1vh] max-w-[92vw] break-words"
-              style={{ fontSize: "clamp(3rem, 11vw, 13rem)", lineHeight: 0.95 }}
+              style={{ fontSize: bigNameSize(winnerName, 11, 38), lineHeight: 0.98 }}
             >
-              {winnerName}
+              <BigName name={winnerName} />
             </motion.h1>
 
             <motion.p
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.7 }}
-              className="text-white/55 mt-[2.5vh]"
-              style={{ fontSize: "clamp(1rem, 2.6vw, 2.8rem)" }}
+              className="mt-[2vh] flex flex-col items-center gap-[0.8vh] font-display uppercase"
             >
-              def. <span className="text-white/80">{loserName}</span>
-              {scoreLine ? <span className="text-gold/80"> · {scoreLine}</span> : null}
+              {/* The score is the second thing anybody looks for, and it was the
+                  smallest line on the screen. */}
+              {scoreLine ? (
+                <span className="font-bold text-white tabular-nums" style={{ fontSize: "clamp(2rem, 6vw, 7rem)", lineHeight: 1 }}>
+                  {scoreLine}
+                </span>
+              ) : null}
+              <span className="text-white/85" style={{ fontSize: "clamp(1.1rem, 3vw, 3.4rem)", lineHeight: 1.15 }}>
+                against {loserName}
+              </span>
             </motion.p>
 
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.9 }}
-              className="flex items-center gap-[1.4vw] mt-[3vh] font-display uppercase tracking-[0.3em] text-white/35"
-              style={{ fontSize: "clamp(0.65rem, 1.3vw, 1.4rem)" }}
+              className="flex items-center gap-[1.4vw] mt-[3vh] font-display uppercase tracking-[0.3em] text-white/65"
+              style={{ fontSize: "clamp(0.78rem, 1.76vw, 1.89rem)" }}
             >
               <span>{courtLabel}</span>
               <span className="opacity-40">·</span>
@@ -192,8 +200,8 @@ export default function WinnerScreen({
           <motion.p
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="font-display uppercase tracking-[0.3em] text-white/25"
-            style={{ fontSize: "clamp(0.55rem, 1vw, 1rem)" }}
+            className="font-display uppercase tracking-[0.3em] text-white/55"
+            style={{ fontSize: "clamp(0.75rem, 1.35vw, 1.35rem)" }}
           >
             Awaiting coach · Finish
           </motion.p>

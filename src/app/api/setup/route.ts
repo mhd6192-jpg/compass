@@ -3,7 +3,8 @@ import { prisma } from "@/lib/db";
 import { seedTournament } from "@/lib/bracket/seed";
 import { arrangeDraw } from "@/lib/bracket/seedArrange";
 import { broadcastSnapshot } from "@/lib/broadcast";
-import { isPointsRace, isRotatingPartners, type TournamentFormat } from "@/lib/types";
+import { readScoring } from "@/lib/bracket/scoringInput";
+import { isRotatingPartners, type TournamentFormat } from "@/lib/types";
 import { isTournamentFormat, validateField } from "@/lib/bracket/formats";
 import { MAX_AMERICANO_ROUNDS } from "@/lib/bracket/americano";
 import { claimOrganiser, setOrganiserPin } from "@/lib/auth";
@@ -13,7 +14,7 @@ import { getIO, EVENTS } from "@/lib/socket";
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { names, bestOfSets, tiebreakMode, pin, seeds, arrange, format, discipline } = body;
+    const { names, pin, seeds, arrange, format, discipline } = body;
     // The registry owns every format's field rule, so this route cannot drift
     // from the form the organiser filled in or from the seeder that runs next.
     const fmt: TournamentFormat = isTournamentFormat(format) ? format : "compass";
@@ -41,47 +42,8 @@ export async function POST(req: Request) {
     const organiserPin = typeof body.organiserPin === "string" ? body.organiserPin : "";
     const auth = await checkPin(req, "organiser", organiserPin);
     if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-    if (!["standard", "match-tiebreak", "advantage", "race-to-9", "race-to-16"].includes(tiebreakMode)) {
-      return NextResponse.json({ error: "Invalid tiebreak mode" }, { status: 400 });
-    }
-    // Best-of must be ODD, or "best of" has no meaning: an even number of sets
-    // can be split down the middle and the match has no winner. Seven and nine
-    // are here because a club that asked for custom set lengths asks for long
-    // matches next, and the engine's setsToWin handles any odd number already.
-    const bestOf = Number(bestOfSets);
-    if (!Number.isInteger(bestOf) || bestOf < 1 || bestOf > 9 || bestOf % 2 === 0) {
-      return NextResponse.json({ error: "Best of must be an odd number from 1 to 9" }, { status: 400 });
-    }
-
-    // The race knobs only mean anything for the points-race formats; for the
-    // set-based formats they are stored as 0 ("not configured") so a later
-    // switch of format can't inherit a stale target. The set length is the
-    // mirror image: it means nothing to a race, so a race stores 0 for it.
-    let raceTarget = 0;
-    let serveEvery = 0;
-    let raceWinBy = 0;
-    let gamesPerSet = 0;
-    let goldenPoint = false;
-    if (isPointsRace(tiebreakMode)) {
-      raceTarget = Number(body.raceTarget) || 0;
-      serveEvery = Number(body.serveEvery) || 0;
-      if (raceTarget !== 0 && (!Number.isInteger(raceTarget) || raceTarget < 4 || raceTarget > 99)) {
-        return NextResponse.json({ error: "The race target must be a whole number between 4 and 99" }, { status: 400 });
-      }
-      if (serveEvery !== 0 && (!Number.isInteger(serveEvery) || serveEvery < 1 || serveEvery > 10)) {
-        return NextResponse.json({ error: "Serve change must be every 1 to 10 points" }, { status: 400 });
-      }
-      // Win-by-two only means something for "first to N"; the points-total rule
-      // already ends on a fixed total, so a margin requirement has nothing to bite on.
-      raceWinBy = tiebreakMode === "race-to-16" && Number(body.raceWinBy) === 2 ? 2 : 0;
-    } else {
-      gamesPerSet = Number(body.gamesPerSet) || 0;
-      if (gamesPerSet !== 0 && (!Number.isInteger(gamesPerSet) || gamesPerSet < 2 || gamesPerSet > 9)) {
-        return NextResponse.json({ error: "A set must be first to between 2 and 9 games" }, { status: 400 });
-      }
-      // No deuce. A race has no games in it, so it has no deuce to remove.
-      goldenPoint = body.goldenPoint === true;
-    }
+    const rules = readScoring(body);
+    if (!rules.ok) return NextResponse.json({ error: rules.error }, { status: 400 });
 
     // Optionally arrange by seed so top seeds land in separate quarters (they only
     // meet in the semis/final). `seeds[i]` is the 1-based seed for `names[i]`; 0/null = unseeded.
@@ -89,11 +51,6 @@ export async function POST(req: Request) {
     if (fmt === "compass" && arrange && Array.isArray(seeds) && seeds.length === 16) {
       orderedNames = arrangeDraw(names.map((n: string, i: number) => ({ name: n, seed: Number(seeds[i]) || null })));
     }
-
-    // A points race is one race, never a best-of-N. Allowing 3 or 5 here would
-    // produce a hybrid the engine can't score sensibly (a points race for set 1,
-    // then ordinary games for the rest), so pin it to a single set.
-    const effectiveBestOf = isPointsRace(tiebreakMode) ? 1 : bestOf;
 
     const rawCourts = Array.isArray(body.courtIds) ? body.courtIds.map(Number).filter((n: number) => Number.isInteger(n) && n >= 1 && n <= 12) : [];
     const courtIds: number[] = [...new Set<number>(rawCourts)].sort((a, b) => a - b);
@@ -133,13 +90,7 @@ export async function POST(req: Request) {
       : null;
 
     await seedTournament(prisma, orderedNames, {
-      bestOfSets: effectiveBestOf,
-      tiebreakMode,
-      raceTarget,
-      serveEvery,
-      raceWinBy,
-      gamesPerSet,
-      goldenPoint,
+      ...rules.scoring,
       amRounds,
       pin,
       format: fmt,

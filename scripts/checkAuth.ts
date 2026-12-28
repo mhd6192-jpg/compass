@@ -10,7 +10,7 @@
 // `lib/auth` uses the app's own Prisma singleton, which reads its URL from the
 // environment at import time — so this has to be set before that import, hence
 // the dynamic one below. Testing the real module beats testing a copy of it.
-const DEV_DB = "postgresql://postgres:postgres@127.0.0.1:5433/postgres?connection_limit=1";
+const DEV_DB = `postgresql://postgres:postgres@127.0.0.1:${process.env.DEV_DB_PORT || 5433}/postgres?connection_limit=1`;
 process.env.POSTGRES_PRISMA_URL = DEV_DB;
 process.env.POSTGRES_URL_NON_POOLING = DEV_DB;
 process.env.DATABASE_URL = DEV_DB;

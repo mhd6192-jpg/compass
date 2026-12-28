@@ -43,7 +43,7 @@ export default function FreshnessNotice({ lastSyncAt }: { lastSyncAt: number | n
         <span className="font-display text-xs uppercase tracking-[0.18em] text-south sm:text-sm">
           Reconnecting
         </span>
-        <span className="text-xs text-white/45 sm:text-sm">last update {ago}</span>
+        <span className="text-xs text-white/70 sm:text-sm">last update {ago}</span>
       </div>
     );
   }

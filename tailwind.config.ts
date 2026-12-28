@@ -4,6 +4,21 @@ const config: Config = {
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
+      // A phone held sideways: wide, and no more than a few inches tall. Named
+      // rather than written as a breakpoint because what matters is the HEIGHT —
+      // a landscape phone is wider than `sm` and still has no room to stack.
+      screens: {
+        land: { raw: "(orientation: landscape) and (max-height: 560px)" },
+        // For the one screen that is both a wall and a phone. Lower than `land`,
+        // because a television may well call itself 960 by 540.
+        phone: { raw: "(max-width: 640px), (orientation: landscape) and (max-height: 480px)" },
+      },
+      // One step up from Tailwind's own. These are read on a court in the sun and
+      // across a clubhouse, not at a desk.
+      fontSize: {
+        xs: ["0.8125rem", { lineHeight: "1.15rem" }],
+        sm: ["0.9375rem", { lineHeight: "1.35rem" }],
+      },
       colors: {
         court: {
           bg: "#040906",

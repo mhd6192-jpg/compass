@@ -31,32 +31,31 @@ function CourtPicker() {
   }, [changing, courtId, snapshot.courts, router]);
 
   return (
-    <main className="min-h-screen p-4 max-w-lg mx-auto pb-16">
+    <main className="min-h-[100svh] max-w-3xl mx-auto w-full clear-sides pt-2 pb-16">
       <header className="flex items-center justify-between py-3 mb-5">
         <div className="flex items-center gap-3">
           <ClubLogo size={36} stacked={false} />
           <div>
-            <p className="font-display uppercase tracking-[0.3em] text-gold/80 text-[10px]">Compass v3</p>
-            <h1 className="font-display text-xl uppercase font-bold leading-none">Coach</h1>
+            <h1 className="font-display text-2xl uppercase font-bold leading-none">Coach</h1>
           </div>
         </div>
         <PinBar />
       </header>
 
       <label className="block mb-6">
-        <span className="font-display uppercase text-xs text-white/50">Your name (optional)</span>
+        <span className="font-display uppercase text-sm text-white/85">Your name (optional)</span>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Coach Sami"
-          className="mt-2 w-full bg-court-panel2 border border-court-line rounded-xl px-4 py-3 outline-none focus:ring-2 ring-gold/50"
+          className="mt-2 w-full bg-court-panel2 border border-white/30 rounded-xl px-4 py-3 text-base outline-none focus:ring-2 ring-gold/50"
         />
       </label>
 
-      <h2 className="font-display uppercase text-sm text-white/50 mb-2">
+      <h2 className="font-display uppercase text-lg text-white mb-2">
         {changing && courtId !== null ? "Move to a different court" : "Pick your court"}
       </h2>
-      <div className="flex flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-2 land:grid-cols-2">
         {snapshot.courts.map((court) => {
           const match = currentOnCourt(snapshot.matches, court.id);
           const stage = snapshot.v2.courts.find((c) => c.courtId === court.id);
@@ -74,34 +73,34 @@ function CourtPicker() {
               }`}
             >
               <div className="flex items-center justify-between mb-1.5">
-                <span className="font-display uppercase font-bold text-xl">
+                <span className="font-display uppercase font-bold text-3xl">
                   {court.label}
-                  {isMine && <span className="ml-2 text-gold/70 text-xs uppercase tracking-widest">current</span>}
+                  {isMine && <span className="ml-2 text-gold/85 text-xs uppercase tracking-widest">current</span>}
                 </span>
                 {onAir && (
-                  <span className="flex items-center gap-1.5 text-[10px] uppercase text-live font-bold">
+                  <span className="flex items-center gap-1.5 text-xs uppercase text-live font-bold">
                     <span className="w-1.5 h-1.5 rounded-full bg-live animate-pulse" /> On air
                   </span>
                 )}
               </div>
-              <p className="text-white/50 text-sm truncate">
-                {match ? `${match.player1?.name ?? "TBD"} vs ${match.player2?.name ?? "TBD"}` : "No match scheduled yet"}
+              <p className="text-white/90 text-base leading-snug break-words">
+                {match ? `${match.player1?.name ?? "TBD"} v ${match.player2?.name ?? "TBD"}` : "No match scheduled yet"}
               </p>
-              {stage?.coachName && <p className="text-white/30 text-xs mt-1">Last used by {stage.coachName}</p>}
+              {stage?.coachName && <p className="text-white/85 text-sm mt-1">Last used by {stage.coachName}</p>}
             </button>
           );
         })}
         {snapshot.courts.length === 0 && (
-          <p className="text-white/40 text-sm">No courts are configured for this tournament yet.</p>
+          <p className="text-white/70 text-sm">No courts are configured for this tournament yet.</p>
         )}
       </div>
 
       <div className="flex items-center gap-4 justify-center mt-8">
-        <Link href="/v3" className="text-white/40 text-sm underline underline-offset-4">
-          v2 hub
+        <Link href="/" className="text-white/85 text-sm underline underline-offset-4 py-3">
+          Home
         </Link>
-        <span className="text-white/15">·</span>
-        <Link href="/v3/ceremony" className="text-white/40 text-sm underline underline-offset-4">
+        <span className="text-white/55">·</span>
+        <Link href="/v3/ceremony" className="text-white/85 text-sm underline underline-offset-4 py-3">
           Awards presentation
         </Link>
       </div>

@@ -113,10 +113,24 @@ export async function socialsOn(day: Date): Promise<SocialEventSummary[]> {
   const to = new Date(day);
   to.setHours(23, 59, 59, 999);
 
+  return (await socialsBetween(from, to)) ?? [];
+}
+
+/** The most the admin system lists at once, and a little under the longest span it accepts. */
+export const SOCIALS_PER_ANSWER = 100;
+export const SOCIAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Every social between two moments, or null when the admin system did not answer.
+ *
+ * The difference matters to the people list: "there were none" is a fact worth
+ * remembering, and "it was down" is a reason to ask again later.
+ */
+export async function socialsBetween(from: Date, to: Date): Promise<SocialEventSummary[] | null> {
   const out = await call<{ events?: SocialEventSummary[] }>(
     `/internal/social-events?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`
   );
-  if (!out || !Array.isArray(out.events)) return [];
+  if (!out || !Array.isArray(out.events)) return null;
 
   return out.events
     .filter((e) => e && typeof e.id === "string" && typeof e.name === "string")

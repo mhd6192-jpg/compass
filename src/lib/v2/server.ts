@@ -154,6 +154,24 @@ export async function followCourtMoves(prisma: PrismaClient, movedIds: string[])
   }
 }
 
+/**
+ * The same, for a TV whose match was deleted under it.
+ *
+ * Somebody leaving takes their unplayed matches with them, and that can include
+ * the one a court is showing while the players warm up.
+ */
+export async function followDeletedMatches(prisma: PrismaClient): Promise<void> {
+  try {
+    const live = await prisma.courtStage.findMany({ where: { stage: "live", activeMatchId: { not: null } } });
+    const ids = live.map((s) => s.activeMatchId!);
+    if (ids.length === 0) return;
+    const here = new Set((await prisma.match.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((m) => m.id));
+    await followCourtMoves(prisma, ids.filter((id) => !here.has(id)));
+  } catch (e) {
+    if (!isMissingTable(e)) throw e;
+  }
+}
+
 async function readCeremonyRow(prisma: PrismaClient) {
   return (
     (await prisma.ceremony.findUnique({ where: { id: CEREMONY_ID } })) ??

@@ -41,8 +41,8 @@ export default function FinalStandingsScreen({
       <header className="relative shrink-0 flex items-center justify-between px-[3vw] py-[2vh] border-b border-white/5">
         <ClubLogo size={46} />
         <p
-          className="font-display uppercase tracking-[0.35em] text-white/30"
-          style={{ fontSize: "clamp(0.55rem, 1vw, 1rem)" }}
+          className="font-display uppercase tracking-[0.35em] text-white/65"
+          style={{ fontSize: "clamp(0.75rem, 1.35vw, 1.35rem)" }}
         >
           {courtLabel}
         </p>
@@ -59,7 +59,7 @@ export default function FinalStandingsScreen({
           <div className="min-w-0 text-left">
             <p
               className="font-display uppercase tracking-[0.4em] text-gold"
-              style={{ fontSize: "clamp(0.7rem, 1.5vw, 1.6rem)" }}
+              style={{ fontSize: "clamp(0.84rem, 2.03vw, 2.16rem)" }}
             >
               Tournament Champion
             </p>

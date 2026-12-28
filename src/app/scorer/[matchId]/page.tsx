@@ -34,7 +34,6 @@ function ScoringContent() {
   const [completedRows, setCompletedRows] = useState<{ a: number; b: number; tb?: number }[]>([]);
   const [currentRow, setCurrentRow] = useState<{ a: number; b: number }>({ a: 0, b: 0 });
   const [useCurrentRow, setUseCurrentRow] = useState(false);
-  const [fixingCompleted, setFixingCompleted] = useState(false);
 
   const [namesOpen, setNamesOpen] = useState(false);
   const [name1, setName1] = useState("");
@@ -144,7 +143,7 @@ function ScoringContent() {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 text-center">
         <div>
-          <p className="text-white/50 mb-4">Match not found.</p>
+          <p className="text-white/80 mb-4">Match not found.</p>
           <button onClick={() => router.push("/scorer")} className="rounded-xl bg-gold text-court-bg font-display uppercase font-bold px-6 py-3">
             Back to matches
           </button>
@@ -157,7 +156,7 @@ function ScoringContent() {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 text-center">
         <div>
-          <p className="text-white/50 mb-4">Waiting for both players to be determined for this match.</p>
+          <p className="text-white/80 mb-4">Waiting for both players to be determined for this match.</p>
           <button onClick={() => router.push("/scorer")} className="rounded-xl bg-gold text-court-bg font-display uppercase font-bold px-6 py-3">
             Back to matches
           </button>
@@ -249,27 +248,12 @@ function ScoringContent() {
     setScoreOpen(true);
   }
 
-  // Editing a completed match requires reopening it first (undo retracts any
-  // downstream routing safely) — capture the final score before that happens
-  // so the editor opens pre-filled with what's actually being corrected.
-  async function fixCompletedResult() {
+  // A finished score is corrected where it stands. It used to be reopened first,
+  // which put the match back on a court its players had already left.
+  function fixCompletedResult() {
     if (!match) return;
     setLocalError(null);
     const rows = match.state.completedSets.map((s) => (s.tiebreak && s.games[0] + s.games[1] === 1 ? { a: s.tiebreak[0], b: s.tiebreak[1] } : { a: s.games[0], b: s.games[1] }));
-    setFixingCompleted(true);
-    const res = await fetch(`/api/matches/${match.id}/undo`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin }),
-    });
-    const data = await res.json();
-    setFixingCompleted(false);
-    if (!res.ok) {
-      if (res.status === 401) setPinInvalid(true);
-      setLocalError(data.error || "Failed to reopen match");
-      return;
-    }
-    setJustCompleted(false);
     setCompletedRows(rows.length ? rows : [{ a: 0, b: 0 }]);
     setCurrentRow({ a: 0, b: 0 });
     setUseCurrentRow(false);
@@ -313,7 +297,7 @@ function ScoringContent() {
     if (!match) return;
     setLocalError(null);
     const completedSets = completedRows.filter((r) => !(r.a === 0 && r.b === 0));
-    const bodyReq: Record<string, unknown> = { completedSets, pin, finalize };
+    const bodyReq: Record<string, unknown> = { completedSets, pin, finalize, correct: finalize && match.status === "completed" };
     if (!finalize && useCurrentRow) bodyReq.currentSetGames = [currentRow.a, currentRow.b];
     if (completedSets.length === 0 && !(!finalize && useCurrentRow)) {
       setLocalError("Enter at least one set score");
@@ -365,7 +349,7 @@ function ScoringContent() {
       >
         <h2 className="font-display text-xl uppercase mb-1 text-center">{pointsRace ? "Final score" : "Enter / edit score"}</h2>
         <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-2 text-sm mb-3 mt-4">
-          <span className="text-white/40 text-xs uppercase tracking-wide" />
+          <span className="text-white/70 text-xs uppercase tracking-wide" />
           <span className="text-center text-white/70 font-display uppercase text-xs truncate w-16">{match.player1!.name}</span>
           <span className="text-center text-white/70 font-display uppercase text-xs truncate w-16">{match.player2!.name}</span>
 
@@ -411,7 +395,7 @@ function ScoringContent() {
               >
                 + Add set
               </button>
-              <label className="flex items-center gap-2 text-xs text-white/60">
+              <label className="flex items-center gap-2 text-xs text-white/85">
                 <input type="checkbox" checked={useCurrentRow} onChange={(e) => setUseCurrentRow(e.target.checked)} />
                 In-progress set
               </label>
@@ -430,7 +414,7 @@ function ScoringContent() {
         )}
 
         {pointsRace ? (
-          <p className={`text-[11px] mb-4 leading-relaxed ${raceScoreValid ? "text-white/35" : "text-live"}`}>
+          <p className={`text-xs mb-4 leading-relaxed ${raceScoreValid ? "text-white/65" : "text-live"}`}>
             {firstTo && winBy === 2
               ? raceScoreValid
                 ? `${completedRows[0].a}-${completedRows[0].b} — first to ${target}, win by 2. Winner is the higher score.`
@@ -444,7 +428,7 @@ function ScoringContent() {
               : `Must total ${targetTotal} points (e.g. ${target}-${target - 2}, ${targetTotal}-0), or ${targetTotal + 1} with a 1-point margin if it reached ${target - 1}-${target - 1} (e.g. ${target}-${target - 1}). Currently ${completedRows[0].a}-${completedRows[0].b} = ${raceTotal}.`}
           </p>
         ) : (
-          <p className="text-white/35 text-[11px] mb-4 leading-relaxed">
+          <p className="text-white/65 text-xs mb-4 leading-relaxed">
             Best of {config.bestOfSets}. “Finish match” records the final score and routes the loser. “Save” keeps the match live with this
             score.
           </p>
@@ -456,13 +440,13 @@ function ScoringContent() {
             disabled={pointsRace && !raceScoreValid}
             className="w-full rounded-xl bg-gold text-court-bg py-3 font-display uppercase text-sm font-bold disabled:opacity-40"
           >
-            Finish match with this score
+            {match.status === "completed" ? "Save the corrected score" : "Finish match with this score"}
           </button>
           <div className="flex gap-2">
             <button onClick={() => setScoreOpen(false)} className="flex-1 rounded-xl border border-court-line py-3 font-display uppercase text-sm">
               Cancel
             </button>
-            {!pointsRace && (
+            {!pointsRace && match.status !== "completed" && (
               <button
                 onClick={() => submitScore(false)}
                 className="flex-1 rounded-xl border border-gold/50 text-gold py-3 font-display uppercase text-sm font-bold"
@@ -498,7 +482,7 @@ function ScoringContent() {
             className="w-full bg-court-panel2 border border-court-line rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 ring-gold/50"
           />
         </div>
-        <p className="text-white/35 text-[11px] mb-4 leading-relaxed">
+        <p className="text-white/65 text-xs mb-4 leading-relaxed">
           Renames this player everywhere in the draw — they may appear in other matches too.
         </p>
         <div className="flex gap-2">
@@ -527,7 +511,7 @@ function ScoringContent() {
               🏆
             </motion.p>
             <h1 className="font-display text-2xl uppercase mb-2">{winnerName} wins!</h1>
-            <p className="text-white/50 mb-6">{match.bracket} · {match.roundName}</p>
+            <p className="text-white/80 mb-6">{match.bracket} · {match.roundName}</p>
             {localError && <p className="text-live text-xs mb-4">{localError}</p>}
             <div className="flex flex-col gap-3">
               <button onClick={() => router.push("/scorer")} className="rounded-xl bg-gold text-court-bg font-display uppercase font-bold py-3 px-8">
@@ -535,17 +519,16 @@ function ScoringContent() {
               </button>
               <button
                 onClick={fixCompletedResult}
-                disabled={fixingCompleted}
-                className="text-sm text-white/60 underline underline-offset-4 disabled:opacity-50"
+                className="text-sm text-white/85 underline underline-offset-4 disabled:opacity-50"
               >
-                {fixingCompleted ? "Reopening…" : "Wrong score? Fix result"}
+                Wrong score? Fix result
               </button>
               {sidesAreEntrants && (
-                <button onClick={openNames} className="text-xs text-white/40 underline underline-offset-4">
+                <button onClick={openNames} className="text-xs text-white/70 underline underline-offset-4">
                   Edit player names
                 </button>
               )}
-              <button onClick={undo} className="text-xs text-white/30 underline underline-offset-4">
+              <button onClick={undo} className="text-xs text-white/65 underline underline-offset-4">
                 Undo last point instead
               </button>
             </div>
@@ -562,12 +545,12 @@ function ScoringContent() {
   return (
     <main className="min-h-screen flex flex-col">
       <header className="flex items-center justify-between px-4 py-3 border-b border-court-line">
-        <button onClick={() => router.push("/scorer")} className="text-white/50 text-xl px-1">
+        <button onClick={() => router.push("/scorer")} className="text-white/80 text-xl px-1">
           ‹
         </button>
         <div className="flex items-center gap-2 flex-wrap justify-center">
           <BracketBadge bracket={match.bracket} roundName={match.roundName} size="sm" />
-          {match.courtId && <span className="text-[10px] uppercase text-white/40 font-display">Court {match.courtId}</span>}
+          {match.courtId && <span className="text-xs uppercase text-white/70 font-display">Court {match.courtId}</span>}
         </div>
         <PinBar invalid={pinInvalid} onDismissInvalid={() => setPinInvalid(false)} />
       </header>
@@ -575,11 +558,11 @@ function ScoringContent() {
       {localError && <p className="text-live text-xs text-center py-1.5 bg-live/10">{localError}</p>}
 
       {/* context score strip */}
-      <div className="flex items-center justify-center gap-4 py-2 text-white/60 text-sm border-b border-court-line/60">
+      <div className="flex items-center justify-center gap-4 py-2 text-white/85 text-sm border-b border-court-line/60">
         <span>Sets {st.setsWon[0]}-{st.setsWon[1]}</span>
         {st.currentSet && <span>Games {st.currentSet.games[0]}-{st.currentSet.games[1]}</span>}
         {st.completedSets.length > 0 && (
-          <span className="text-white/40">
+          <span className="text-white/70">
             {st.completedSets
               .map((s) => `${s.games[0]}-${s.games[1]}`)
               .join(", ")}
@@ -610,7 +593,7 @@ function ScoringContent() {
               >
                 {label}
               </motion.span>
-              <span className="text-white/30 text-xs uppercase tracking-widest">Tap for point</span>
+              <span className="text-white/65 text-xs uppercase tracking-widest">Tap for point</span>
             </button>
           );
         })}
@@ -624,11 +607,11 @@ function ScoringContent() {
           Enter / edit score
         </button>
         <div className="flex items-center justify-center gap-6 flex-wrap">
-          <button onClick={undo} className="text-white/50 text-sm underline underline-offset-4">
+          <button onClick={undo} className="text-white/80 text-sm underline underline-offset-4">
             Undo last point
           </button>
           {sidesAreEntrants && (
-            <button onClick={openNames} className="text-white/30 text-sm underline underline-offset-4">
+            <button onClick={openNames} className="text-white/65 text-sm underline underline-offset-4">
               Edit names
             </button>
           )}
@@ -638,7 +621,7 @@ function ScoringContent() {
               setForceEndReason("");
               setForceEndOpen(true);
             }}
-            className="text-white/30 text-sm underline underline-offset-4"
+            className="text-white/65 text-sm underline underline-offset-4"
           >
             End (walkover)
           </button>
@@ -659,7 +642,7 @@ function ScoringContent() {
           >
             <p className="text-4xl mb-3">🎾</p>
             <h2 className="font-display text-xl uppercase mb-2">Match point</h2>
-            <p className="text-white/60 mb-6">
+            <p className="text-white/85 mb-6">
               This point wins the match for <span className="text-gold font-bold">{pendingConfirm.winnerName}</span>. Confirm?
             </p>
             <div className="flex gap-3">
@@ -697,7 +680,7 @@ function ScoringContent() {
             className="bg-court-panel border border-court-line rounded-2xl p-6 max-w-sm w-full"
           >
             <h2 className="font-display text-xl uppercase mb-4 text-center">End match early</h2>
-            <p className="text-white/50 text-sm mb-3 text-center">Who wins? (retirement / walkover)</p>
+            <p className="text-white/80 text-sm mb-3 text-center">Who wins? (retirement / walkover)</p>
             <div className="flex gap-2 mb-4">
               {([1, 2] as const).map((slot) => {
                 const player = slot === 1 ? match.player1! : match.player2!;
@@ -706,7 +689,7 @@ function ScoringContent() {
                     key={slot}
                     onClick={() => setForceEndSlot(slot)}
                     className={`flex-1 rounded-xl py-3 text-sm font-display uppercase border ${
-                      forceEndSlot === slot ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/60"
+                      forceEndSlot === slot ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/85"
                     }`}
                   >
                     {player.name}
@@ -776,7 +759,7 @@ function ScoreRowInput({
 }) {
   return (
     <>
-      <span className="text-white/50 text-xs uppercase tracking-wide flex items-center gap-2">
+      <span className="text-white/80 text-xs uppercase tracking-wide flex items-center gap-2">
         {label}
         {onRemove && (
           <button onClick={onRemove} className="text-live/70 text-xs">
@@ -785,7 +768,7 @@ function ScoreRowInput({
         )}
       </span>
       <Stepper value={row.a} onStep={(d) => onStep("a", d)} />
-      {single ? <span className="text-white/25 text-xs self-center">loser&apos;s points</span> : <Stepper value={row.b} onStep={(d) => onStep("b", d)} />}
+      {single ? <span className="text-white/55 text-xs self-center">loser&apos;s points</span> : <Stepper value={row.b} onStep={(d) => onStep("b", d)} />}
     </>
   );
 }

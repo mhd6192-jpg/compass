@@ -27,7 +27,7 @@ function ScoreRow({ match, slot }: { match: MatchDTO; slot: 1 | 2 }) {
           <span
             key={c.key}
             className={`w-6 sm:w-8 text-center font-display text-lg sm:text-2xl tabular-nums rounded ${
-              c.current ? "text-white bg-white/10" : "text-white/60"
+              c.current ? "text-white bg-white/10" : "text-white/85"
             }`}
           >
             {c.val}
@@ -55,7 +55,7 @@ function AttractContent({ courtLabel }: { courtLabel: string }) {
       <span className="opacity-30">
         <ClubMark size={40} />
       </span>
-      <p className="font-display uppercase tracking-widest text-sm text-white/50">{courtLabel} — awaiting next match</p>
+      <p className="font-display uppercase tracking-widest text-sm text-white/80">{courtLabel} — awaiting next match</p>
     </div>
   );
 }
@@ -134,7 +134,7 @@ export default function CourtCard({
           {current && <BracketBadge bracket={current.bracket} roundName={current.roundName} size="sm" />}
         </div>
         {isLive && (
-          <span className="flex items-center gap-1.5 rounded-full bg-live/15 border border-live/40 px-2 py-0.5 text-live text-[10px] sm:text-xs font-bold uppercase tracking-wider">
+          <span className="flex items-center gap-1.5 rounded-full bg-live/15 border border-live/40 px-2 py-0.5 text-live text-xs sm:text-xs font-bold uppercase tracking-wider">
             <span className="w-1.5 h-1.5 rounded-full bg-live animate-pulse" /> Live
           </span>
         )}
@@ -151,13 +151,13 @@ export default function CourtCard({
       )}
 
       <div className="relative border-t border-court-line pl-4 pr-4 py-2 flex items-center gap-2 text-xs sm:text-sm">
-        <span className="uppercase tracking-widest font-display text-gold/70 text-[10px] sm:text-xs shrink-0">Up next</span>
+        <span className="uppercase tracking-widest font-display text-gold/85 text-xs sm:text-xs shrink-0">Up next</span>
         {next ? (
-          <span className="truncate text-white/60">
-            {next.player1?.name ?? "TBD"} <span className="text-white/50">vs</span> {next.player2?.name ?? "TBD"}
+          <span className="truncate text-white/85">
+            {next.player1?.name ?? "TBD"} <span className="text-white/80">vs</span> {next.player2?.name ?? "TBD"}
           </span>
         ) : (
-          <span className="text-white/50">—</span>
+          <span className="text-white/80">—</span>
         )}
       </div>
     </motion.div>
