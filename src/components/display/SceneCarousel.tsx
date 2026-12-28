@@ -62,11 +62,11 @@ export default function SceneCarousel({
           key={scene.id}
           initial={{ opacity: 0, x: 6 }}
           animate={{ opacity: 1, x: 0 }}
-          className="font-display uppercase tracking-[0.25em] text-[10px] text-white/40"
+          className="font-display uppercase tracking-[0.25em] text-xs text-white/70"
         >
           {scene.label}
         </motion.span>
-        {pinned && <span className="text-[9px] uppercase tracking-widest text-gold/70 font-display">● held</span>}
+        {pinned && <span className="text-xs uppercase tracking-widest text-gold/85 font-display">● held</span>}
       </div>
       {/* Plain key-remount (no AnimatePresence exit-tracking) — guarantees the new scene
           actually mounts instead of an exit animation potentially never resolving. */}

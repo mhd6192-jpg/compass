@@ -47,13 +47,13 @@ function Tie({ match, label, big = false }: { match: MatchDTO; label: string; bi
       }`}
     >
       <div className="flex items-center justify-between gap-2 mb-1.5">
-        <p className={`font-display uppercase tracking-[0.25em] text-[0.5em] ${big ? "text-gold" : "text-white/45"}`}>{label}</p>
+        <p className={`font-display uppercase tracking-[0.25em] text-[0.5em] ${big ? "text-gold" : "text-white/70"}`}>{label}</p>
         {live && (
           <span className="flex items-center gap-1 text-live text-[0.5em] font-bold uppercase tracking-wider">
             <span className="w-1.5 h-1.5 rounded-full bg-live animate-pulse" /> Live
           </span>
         )}
-        {done && <span className="text-white/30 text-[0.5em] uppercase tracking-wider">Final score</span>}
+        {done && <span className="text-white/65 text-[0.5em] uppercase tracking-wider">Final score</span>}
       </div>
       <Side match={match} slot={1} />
       <div className="h-px bg-white/5 my-1.5" />
@@ -68,7 +68,7 @@ export default function KnockoutPanel({ semis, final }: { semis: MatchDTO[]; fin
     <div className="rounded-2xl border border-court-line bg-court-panel/40 p-4 sm:p-6 flex-1 min-h-0 flex flex-col overflow-hidden">
       <div className="flex items-baseline justify-between gap-3 mb-4 shrink-0">
         <h2 className="font-display uppercase text-xl sm:text-2xl text-gold">Knockout</h2>
-        <p className="text-white/50 text-[10px] sm:text-xs uppercase tracking-wide text-right">Top two of each group</p>
+        <p className="text-white/80 text-xs sm:text-xs uppercase tracking-wide text-right">Top two of each group</p>
       </div>
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 sm:gap-6">
         <div className="flex flex-col gap-4">
@@ -76,7 +76,7 @@ export default function KnockoutPanel({ semis, final }: { semis: MatchDTO[]; fin
             <Tie key={m.id} match={m} label={`Semifinal ${i + 1}`} />
           ))}
         </div>
-        <div className="hidden lg:flex flex-col items-center text-white/20">
+        <div className="hidden lg:flex flex-col items-center text-white/55">
           <div className="w-px flex-1 bg-white/10" />
           <span className="py-2 text-2xl">→</span>
           <div className="w-px flex-1 bg-white/10" />

@@ -116,7 +116,7 @@ export default function PinGate({ children, title = "Staff access" }: { children
         <div className="rounded-2xl border border-court-line bg-court-panel p-6">
           <p className="text-3xl mb-2">🔒</p>
           <h1 className="font-display text-xl uppercase mb-1">{title}</h1>
-          <p className="text-white/50 text-sm mb-5">Enter the tournament PIN to continue.</p>
+          <p className="text-white/80 text-sm mb-5">Enter the tournament PIN to continue.</p>
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -138,7 +138,7 @@ export default function PinGate({ children, title = "Staff access" }: { children
             {busy ? "Checking…" : "Unlock"}
           </button>
         </div>
-        <Link href="/bracket" className="inline-block mt-5 text-white/30 text-xs underline underline-offset-4">
+        <Link href="/bracket" className="inline-block mt-5 text-white/85 text-sm underline underline-offset-4">
           I just want to watch the bracket
         </Link>
       </div>

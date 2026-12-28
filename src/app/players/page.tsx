@@ -91,19 +91,19 @@ export default function PlayersPage() {
         <ClubLogo size={44} />
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase">Players</h1>
-          <p className="text-white/50 mt-2 text-sm">
+          <p className="text-white/80 mt-2 text-sm">
             Everyone who has finished an event here, and what they have done across all of them.
           </p>
         </div>
       </header>
 
       {rows === null ? (
-        <p className="text-white/40 text-center py-10">Loading…</p>
+        <p className="text-white/70 text-center py-10">Loading…</p>
       ) : rows.length === 0 ? (
         <div className="rounded-2xl border border-court-line bg-court-panel p-8 text-center">
           <p className="text-4xl mb-3">🎾</p>
           <p className="font-display uppercase text-lg mb-2">Nobody on record yet</p>
-          <p className="text-white/45 text-sm">
+          <p className="text-white/70 text-sm">
             This fills up on its own. Every time a finished tournament is reset it is saved to the history, and
             everyone who played in it appears here.
           </p>
@@ -122,7 +122,7 @@ export default function PlayersPage() {
                   className={`rounded-full px-3.5 py-2.5 text-xs font-display uppercase tracking-wider border transition-colors ${
                     sort === s.key
                       ? "border-gold/60 bg-gold/15 text-gold"
-                      : "border-court-line text-white/45 hover:text-white/70"
+                      : "border-court-line text-white/70 hover:text-white/70"
                   }`}
                 >
                   {s.label}
@@ -137,7 +137,7 @@ export default function PlayersPage() {
                   className={`rounded-full px-3.5 py-2.5 text-xs font-display uppercase tracking-wider border transition-colors ${
                     range === r
                       ? "border-gold/60 bg-gold/15 text-gold"
-                      : "border-court-line text-white/45 hover:text-white/70"
+                      : "border-court-line text-white/70 hover:text-white/70"
                   }`}
                 >
                   {r === "all" ? "All time" : r === "year" ? "This year" : "90 days"}
@@ -150,7 +150,7 @@ export default function PlayersPage() {
               but only on request, because hiding people by default would make
               somebody wonder why they are missing. */}
           {totalEvents > 1 && (
-            <label className="flex items-center gap-2 mb-3 text-xs text-white/40">
+            <label className="flex items-center gap-2 mb-3 text-xs text-white/70">
               <input
                 type="checkbox"
                 checked={minEvents > 1}
@@ -164,7 +164,7 @@ export default function PlayersPage() {
           <div className="overflow-x-auto rounded-2xl border border-court-line bg-court-panel">
             <table className="w-full text-sm sm:min-w-[560px]">
               <thead>
-                <tr className="text-white/45 text-xs uppercase tracking-wider font-display">
+                <tr className="text-white/70 text-xs uppercase tracking-wider font-display">
                   <th className="text-left py-3 pl-4 pr-2 font-normal w-10">#</th>
                   <th className="text-left py-3 pr-2 font-normal">Player</th>
                   <th className="text-right py-3 px-2 font-normal">Events</th>
@@ -177,7 +177,7 @@ export default function PlayersPage() {
               <tbody>
                 {shown.map((r, i) => (
                   <tr key={r.memberId} className="border-t border-court-line/60 hover:bg-white/[0.03]">
-                    <td className="py-3 pl-4 pr-2 text-white/30 tabular-nums">{i + 1}</td>
+                    <td className="py-3 pl-4 pr-2 text-white/65 tabular-nums">{i + 1}</td>
                     <td className="py-3 pr-2">
                       <Link href={`/players/${r.memberId}`} className="hover:text-gold transition-colors">
                         <span className="font-medium">{r.name}</span>
@@ -188,15 +188,15 @@ export default function PlayersPage() {
                         )}
                       </Link>
                     </td>
-                    <td className="py-3 px-2 text-right tabular-nums text-white/60">{r.events}</td>
-                    <td className="hidden sm:table-cell py-3 px-2 text-right tabular-nums text-white/60">{r.played}</td>
+                    <td className="py-3 px-2 text-right tabular-nums text-white/85">{r.events}</td>
+                    <td className="hidden sm:table-cell py-3 px-2 text-right tabular-nums text-white/85">{r.played}</td>
                     <td className="py-3 px-2 text-right tabular-nums">
                       <span className="text-gold">{r.won}</span>
-                      <span className="text-white/25">–</span>
-                      <span className="text-white/50">{r.lost}</span>
+                      <span className="text-white/55">–</span>
+                      <span className="text-white/80">{r.lost}</span>
                     </td>
-                    <td className="py-3 px-2 text-right tabular-nums text-white/60">{pct(r.winRate)}</td>
-                    <td className="hidden sm:table-cell py-3 pl-2 pr-4 text-right text-white/35 text-xs whitespace-nowrap">
+                    <td className="py-3 px-2 text-right tabular-nums text-white/85">{pct(r.winRate)}</td>
+                    <td className="hidden sm:table-cell py-3 pl-2 pr-4 text-right text-white/65 text-xs whitespace-nowrap">
                       {whenLabel(r.lastPlayed)}
                     </td>
                   </tr>
@@ -206,17 +206,17 @@ export default function PlayersPage() {
           </div>
 
           {shown.length === 0 && (
-            <p className="text-white/40 text-center py-8 text-sm">Nobody matches that filter.</p>
+            <p className="text-white/70 text-center py-8 text-sm">Nobody matches that filter.</p>
           )}
         </>
       )}
 
       <div className="flex items-center justify-center gap-4 mt-8">
-        <Link href="/" className="text-white/35 text-sm underline underline-offset-4">
+        <Link href="/" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Home
         </Link>
-        <span className="text-white/15">·</span>
-        <Link href="/history" className="text-white/35 text-sm underline underline-offset-4">
+        <span className="text-white/55">·</span>
+        <Link href="/history" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Past events
         </Link>
       </div>

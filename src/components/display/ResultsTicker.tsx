@@ -12,11 +12,11 @@ function TickerItem({ evt }: { evt: CompletedEvt }) {
         <span className="font-semibold">{evt.winnerName}</span> def. {evt.loserName}
       </span>
       <span className="text-white/70 font-mono text-sm">{evt.scoreLine}</span>
-      <span className="text-white/60 uppercase text-xs tracking-wider">
+      <span className="text-white/85 uppercase text-xs tracking-wider">
         {label} {evt.roundName}
       </span>
       {evt.forced && <span className="text-live/80 text-xs uppercase">({evt.reason})</span>}
-      <span className="text-gold/40 pl-4">◆</span>
+      <span className="text-gold/85 pl-4">◆</span>
     </span>
   );
 }
@@ -31,7 +31,7 @@ export default function ResultsTicker({ events }: { events: CompletedEvt[] }) {
       </div>
       <div className="flex-1 overflow-hidden">
         {events.length === 0 ? (
-          <div className="h-full flex items-center px-6 text-white/55 text-sm font-display uppercase tracking-widest">
+          <div className="h-full flex items-center px-6 text-white/80 text-sm font-display uppercase tracking-widest">
             Completed matches will appear here as they finish
           </div>
         ) : (

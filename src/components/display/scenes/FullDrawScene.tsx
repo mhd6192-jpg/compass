@@ -8,7 +8,7 @@ export default function FullDrawScene({ matches }: { matches: MatchDTO[] }) {
     <div className="flex-1 flex flex-col items-center justify-center min-h-0 gap-1.5">
       <p className="font-display uppercase tracking-[0.3em] text-xs">
         <span className="text-west">West</span>
-        <span className="text-white/30"> ← losers · Full Draw · winners → </span>
+        <span className="text-white/65"> ← losers · Full Draw · winners → </span>
         <span className="text-east">East</span>
       </p>
       <div className="overflow-hidden max-w-full">

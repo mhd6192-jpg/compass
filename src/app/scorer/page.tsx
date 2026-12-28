@@ -33,19 +33,19 @@ function MatchRow({ match, courtLabel }: { match: MatchDTO; courtLabel?: string 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
             <BracketBadge bracket={match.bracket} roundName={match.roundName} size="sm" />
-            {courtLabel && <span className="text-[10px] uppercase tracking-wide text-white/40 font-display">{courtLabel}</span>}
+            {courtLabel && <span className="text-xs uppercase tracking-wide text-white/70 font-display">{courtLabel}</span>}
             {match.status === "in_progress" && (
-              <span className="flex items-center gap-1 text-[10px] uppercase text-live font-bold">
+              <span className="flex items-center gap-1 text-xs uppercase text-live font-bold">
                 <span className="w-1.5 h-1.5 rounded-full bg-live animate-pulse" /> Live
               </span>
             )}
           </div>
           <p className="font-display text-base truncate">
-            {match.player1?.name ?? "TBD"} <span className="text-white/30">vs</span> {match.player2?.name ?? "TBD"}
+            {match.player1?.name ?? "TBD"} <span className="text-white/65">vs</span> {match.player2?.name ?? "TBD"}
           </p>
-          {scoreBits.length > 0 && <p className="text-white/50 text-sm mt-0.5">{scoreBits.join(" · ")}</p>}
+          {scoreBits.length > 0 && <p className="text-white/80 text-sm mt-0.5">{scoreBits.join(" · ")}</p>}
         </div>
-        <span className="text-white/30 text-xl shrink-0">›</span>
+        <span className="text-white/65 text-xl shrink-0">›</span>
       </button>
       {canQuickScore && (
         <button
@@ -92,11 +92,11 @@ function ScorerContent() {
 
   return (
     <main className="min-h-screen p-4 pb-20 max-w-lg mx-auto">
-      <header className="flex items-center justify-between mb-5 sticky top-0 bg-court-bg/95 backdrop-blur pb-3 clear-notch -mx-4 px-4 z-10 border-b border-court-line">
+      <header className="flex items-center justify-between mb-5 sticky top-0 bleed pb-3 clear-notch z-10">
         <div className="flex items-center gap-3">
           <ClubMark size={34} />
           <div>
-            <p className="font-display uppercase tracking-[0.3em] text-gold/80 text-[10px]">Compass Draw</p>
+            <p className="font-display uppercase tracking-[0.3em] text-gold text-xs">Compass Draw</p>
             <h1 className="font-display text-xl uppercase font-bold leading-none">Scorer</h1>
           </div>
         </div>
@@ -104,17 +104,17 @@ function ScorerContent() {
       </header>
 
       <div className="flex items-center justify-between mb-4">
-        <p className="text-white/40 text-xs">
+        <p className="text-white/70 text-xs">
           {snapshot.progress.completed} of {snapshot.progress.total} matches complete
         </p>
-        <Link href="/standings" className="text-xs text-gold underline underline-offset-4 font-display uppercase font-bold">
+        <Link href="/standings" className="text-sm text-gold underline underline-offset-4 font-display uppercase font-bold inline-flex items-center min-h-[2.75rem]">
           Standings ›
         </Link>
       </div>
 
       {live.length > 0 && (
         <section className="mb-6">
-          <h2 className="font-display uppercase text-sm text-white/50 mb-2">Live now</h2>
+          <h2 className="font-display uppercase text-sm text-white/80 mb-2">Live now</h2>
           <div className="flex flex-col gap-2">
             {live.map((m) => (
               <MatchRow key={m.id} match={m} courtLabel={courtLabelOf(m)} />
@@ -125,7 +125,7 @@ function ScorerContent() {
 
       {onCourt.length > 0 && (
         <section className="mb-6">
-          <h2 className="font-display uppercase text-sm text-white/50 mb-2">On court, ready to start</h2>
+          <h2 className="font-display uppercase text-sm text-white/80 mb-2">On court, ready to start</h2>
           <div className="flex flex-col gap-2">
             {onCourt.map((m) => (
               <MatchRow key={m.id} match={m} courtLabel={courtLabelOf(m)} />
@@ -136,7 +136,7 @@ function ScorerContent() {
 
       {nextUp.length > 0 && (
         <section className="mb-6">
-          <h2 className="font-display uppercase text-sm text-white/50 mb-2">Up next per court</h2>
+          <h2 className="font-display uppercase text-sm text-white/80 mb-2">Up next per court</h2>
           <div className="flex flex-col gap-2">
             {nextUp.map((m) => (
               <MatchRow key={m.id} match={m} courtLabel={courtLabelOf(m)} />
@@ -147,7 +147,7 @@ function ScorerContent() {
 
       {readyQueue.length > 0 && (
         <section className="mb-6">
-          <h2 className="font-display uppercase text-sm text-white/50 mb-2">Waiting for a court</h2>
+          <h2 className="font-display uppercase text-sm text-white/80 mb-2">Waiting for a court</h2>
           <div className="flex flex-col gap-2">
             {readyQueue.map((m) => (
               <MatchRow key={m.id} match={m} />
@@ -158,7 +158,7 @@ function ScorerContent() {
 
       {completedMatches.length > 0 && (
         <section>
-          <h2 className="font-display uppercase text-sm text-white/50 mb-2">
+          <h2 className="font-display uppercase text-sm text-white/80 mb-2">
             Completed ({completedMatches.length}) — tap to fix a mistake
           </h2>
           <div className="flex flex-col gap-2 opacity-80">

@@ -17,13 +17,43 @@
 
 export type PostOutcome<T> =
   | { kind: "ok"; data: T }
-  | { kind: "rejected"; status: number; error: string }
+  /** `code` is there when the refusal is really a question the person can answer. */
+  | { kind: "rejected"; status: number; error: string; code?: string }
   | { kind: "offline" };
 
 const ATTEMPTS = 4;
 const DELAY_MS = 1800;
 /** Same hazard as the point queue: bad wifi answers by saying nothing at all. */
 const REQUEST_TIMEOUT_MS = 8_000;
+
+/**
+ * Sending something once, and waiting for it.
+ *
+ * For the few commands that are slow and must not run twice at the same time.
+ * Drawing a whole evening again can take longer than the limit above, and a
+ * second copy sent after eight seconds would start while the first was still
+ * working. "offline" here means nobody knows whether it arrived, so the caller
+ * has to look before saying anything.
+ */
+export async function postOnce<T>(url: string, body: unknown, timeoutMs = 55_000): Promise<PostOutcome<T>> {
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify(body),
+    });
+    const said = (await res.json().catch(() => null)) as (T & { error?: string; code?: string }) | null;
+    if (!res.ok) return { kind: "rejected", status: res.status, error: said?.error ?? "The server rejected it.", code: said?.code };
+    return said ? { kind: "ok", data: said } : { kind: "offline" };
+  } catch {
+    return { kind: "offline" };
+  } finally {
+    clearTimeout(deadline);
+  }
+}
 
 export async function postWithRetry<T>(
   url: string,
@@ -49,8 +79,8 @@ export async function postWithRetry<T>(
       }
 
       if (!res.ok) {
-        const error = (data as { error?: string } | null)?.error ?? "The server rejected it.";
-        return { kind: "rejected", status: res.status, error };
+        const said = data as { error?: string; code?: string } | null;
+        return { kind: "rejected", status: res.status, error: said?.error ?? "The server rejected it.", code: said?.code };
       }
       return { kind: "ok", data: data as T };
     } catch {

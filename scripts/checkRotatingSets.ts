@@ -16,7 +16,7 @@ import { formatMatchScoreLine } from "../src/lib/scoring/format";
 import { serveInfo } from "../src/lib/scoring/serve";
 import { participantIds, type MatchDTO } from "../src/lib/types";
 
-const URL = "postgresql://postgres:postgres@127.0.0.1:5433/postgres?connection_limit=1";
+const URL = `postgresql://postgres:postgres@127.0.0.1:${process.env.DEV_DB_PORT || 5433}/postgres?connection_limit=1`;
 const prisma = new PrismaClient({ datasources: { db: { url: URL } } });
 
 let failures = 0;

@@ -14,7 +14,7 @@ export default function ProgressBar({ completed, total }: { completed: number; t
           transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
         />
       </div>
-      <span className="text-white/50 text-xs font-mono shrink-0">
+      <span className="text-white/80 text-xs font-mono shrink-0">
         {completed}/{total}
       </span>
     </div>

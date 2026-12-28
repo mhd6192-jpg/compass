@@ -12,7 +12,7 @@ import { useV2Store } from "@/store/useV2Store";
 import { usePinStore } from "@/store/usePinStore";
 import PinBar from "@/components/scorer/PinBar";
 import { buildVenueView, formatDuration, scoreLine, type CourtCard } from "@/lib/v2/venue";
-import { canSwapOut } from "@/lib/v2/swap";
+import { canSwapOut, isPartScored } from "@/lib/v2/swap";
 import { postWithRetry } from "@/lib/v2/retry";
 import { entrantWord, type MatchDTO } from "@/lib/types";
 
@@ -112,7 +112,8 @@ function CourtPanel({ card, onSwap }: { card: CourtCard; onSwap: () => void }) {
         >
           📱 Console
         </Link>
-        {canSwapOut(match) && (
+        {/* v2's sheet cannot confirm wiping a score, so a scored match is v3's job. */}
+        {canSwapOut(match) && !isPartScored(match) && (
           <button
             onClick={onSwap}
             className="flex-1 rounded-xl border border-court-line font-display uppercase text-xs py-2 text-white/60"

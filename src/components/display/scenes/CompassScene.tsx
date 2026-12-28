@@ -42,9 +42,9 @@ function DirectionCell({ bracket, matches }: { bracket: BracketCode; matches: Ma
         <span className={`font-display uppercase font-bold flex items-center gap-1.5 ${style.text} ${isMainDraw ? "text-lg" : "text-sm"}`}>
           <span className="opacity-70">{ARROWS[bracket]}</span>
           {BRACKET_LABELS[bracket]}
-          {isMainDraw && <span className="text-[9px] font-normal tracking-widest text-white/40 ml-1">MAIN DRAW</span>}
+          {isMainDraw && <span className="text-xs font-normal tracking-widest text-white/70 ml-1">MAIN DRAW</span>}
         </span>
-        <span className="text-[10px] text-white/35 font-mono shrink-0">
+        <span className="text-xs text-white/65 font-mono shrink-0">
           {done}/{bm.length}
         </span>
       </div>
@@ -53,10 +53,10 @@ function DirectionCell({ bracket, matches }: { bracket: BracketCode; matches: Ma
       ) : upcoming ? (
         <p className="text-white/70 text-xs truncate flex items-center gap-1.5">
           {liveMatch && <span className="w-1.5 h-1.5 rounded-full bg-live animate-pulse shrink-0" />}
-          {upcoming.player1?.name ?? "TBD"} <span className="text-white/30">v</span> {upcoming.player2?.name ?? "TBD"}
+          {upcoming.player1?.name ?? "TBD"} <span className="text-white/65">v</span> {upcoming.player2?.name ?? "TBD"}
         </p>
       ) : (
-        <p className="text-white/25 text-xs">Not started</p>
+        <p className="text-white/55 text-xs">Not started</p>
       )}
     </div>
   );
@@ -80,11 +80,11 @@ export default function CompassScene({
         <DirectionCell bracket="W" matches={matches} />
         <div className="rounded-xl border border-gold/30 bg-gradient-to-br from-pine-deep/60 to-court-panel flex flex-col items-center justify-center gap-1.5 py-3">
           <ClubMark size={34} />
-          <p className="font-display uppercase tracking-[0.3em] text-gold text-[10px]">Compass Draw</p>
+          <p className="font-display uppercase tracking-[0.3em] text-gold text-xs">Compass Draw</p>
           <div className="w-24 h-1 rounded-full bg-white/10 overflow-hidden">
             <div className="h-full bg-gold rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
           </div>
-          <p className="text-white/40 text-[10px] font-mono">
+          <p className="text-white/70 text-xs font-mono">
             {progress.completed}/{progress.total} matches
           </p>
         </div>

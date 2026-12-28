@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import Confetti from "@/components/display/Confetti";
+import BigName, { bigNameSize } from "./BigName";
 import Trophy from "./Trophy";
 import ClubLogo, { ClubMark } from "@/components/shared/ClubLogo";
 import { AwardDTO, CeremonyDTO, currentAward, revealedAwards } from "@/lib/v2/stage";
@@ -100,7 +101,7 @@ function PodiumBlock({
             </p>
           </motion.div>
         ) : (
-          <p className="font-display text-white/15" style={{ fontSize: "clamp(1.2rem, 3vw, 3rem)", lineHeight: 1 }}>
+          <p className="font-display text-white/55" style={{ fontSize: "clamp(1.2rem, 3vw, 3rem)", lineHeight: 1 }}>
             ?
           </p>
         )}
@@ -120,14 +121,14 @@ function PodiumBlock({
           style={{ height }}
         >
           <span
-            className={`font-display font-bold ${place === 1 ? "text-gold" : "text-white/60"}`}
+            className={`font-display font-bold ${place === 1 ? "text-gold" : "text-white/85"}`}
             style={{ fontSize: "clamp(1.4rem, 3.4vw, 3.8rem)", lineHeight: 1 }}
           >
             {place}
           </span>
           <span
-            className="font-display uppercase tracking-[0.25em] text-white/35 mt-[0.4vh] text-center px-1"
-            style={{ fontSize: "clamp(0.5rem, 0.95vw, 0.95rem)" }}
+            className="font-display uppercase tracking-[0.25em] text-white/65 mt-[0.4vh] text-center px-1"
+            style={{ fontSize: "clamp(0.75rem, 1.47vw, 1.47rem)" }}
           >
             {placeTitle(place)}
           </span>
@@ -224,8 +225,8 @@ function CallOut({ place, ms }: { place: number; ms: number }) {
       <motion.p
         animate={{ opacity: [0.25, 0.7, 0.25] }}
         transition={{ duration: 1.2, repeat: Infinity }}
-        className="font-display uppercase tracking-[0.4em] text-white/40 mt-[3vh]"
-        style={{ fontSize: "clamp(0.7rem, 1.6vw, 1.7rem)" }}
+        className="font-display uppercase tracking-[0.4em] text-white/70 mt-[3vh]"
+        style={{ fontSize: "clamp(0.84rem, 2.16vw, 2.29rem)" }}
       >
         {placeTitle(place)}
       </motion.p>
@@ -275,16 +276,16 @@ function Spotlight({ award }: { award: AwardDTO }) {
         className={`font-display font-bold uppercase mt-[1vh] max-w-[92vw] break-words ${
           isChampion ? "v3-shine text-gold text-shadow-glow" : "text-white"
         }`}
-        style={{ fontSize: isChampion ? "clamp(2.8rem, 10vw, 11rem)" : "clamp(2.6rem, 9vw, 10rem)", lineHeight: 0.98 }}
+        style={{ fontSize: bigNameSize(award.name, isChampion ? 10 : 9, 36), lineHeight: 0.98 }}
       >
-        {award.name}
+        <BigName name={award.name} />
       </motion.h1>
 
       <motion.p
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.8 }}
-        className="text-white/45 mt-[2vh]"
+        className="text-white/70 mt-[2vh]"
         style={{ fontSize: "clamp(0.85rem, 2vw, 2.1rem)" }}
       >
         {award.detail}
@@ -437,7 +438,7 @@ export default function CeremonyScreen({ ceremony }: { ceremony: CeremonyDTO }) 
 
       <div className="relative z-10 shrink-0 flex items-center justify-center gap-[1.2vw] pb-[2.5vh] opacity-45">
         <ClubMark size={30} />
-        <span className="font-display uppercase tracking-[0.35em] text-white/50" style={{ fontSize: "clamp(0.5rem, 0.95vw, 0.95rem)" }}>
+        <span className="font-display uppercase tracking-[0.35em] text-white/80" style={{ fontSize: "clamp(0.75rem, 1.47vw, 1.47rem)" }}>
           Alhayat Tennis Center
         </span>
       </div>

@@ -66,7 +66,10 @@ for (const file of SCREENS) {
 // rather than fixed.
 
 const MUST_CLEAR: Array<[string, string]> = [
-  ["src/app/v3/page.tsx", "the v3 hub"],
+  ["src/components/v3/HomeScreen.tsx", "the home screen, which is also the v3 hub"],
+  ["src/components/v3/PhoneBoard.tsx", "the board on a phone"],
+  ["src/components/shared/RoundsPage.tsx", "the rounds of a rotating evening"],
+  ["src/app/standings/page.tsx", "the standings page"],
   ["src/app/v3/control/page.tsx", "the control room's board and ceremony links"],
   ["src/app/v3/player/page.tsx", "the phone card's footer"],
   ["src/app/v3/coach/[courtId]/page.tsx", "the scoring pad's Undo / Edit score / Retire row"],

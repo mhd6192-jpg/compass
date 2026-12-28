@@ -39,7 +39,7 @@ export default function GroupChampion({ matches }: { matches: MatchDTO[] }) {
         >
           🏆
         </motion.p>
-        <p className="font-display uppercase tracking-[0.5em] text-gold/80 text-xs sm:text-sm mb-2">Group Champion</p>
+        <p className="font-display uppercase tracking-[0.5em] text-gold text-xs sm:text-sm mb-2">Group Champion</p>
         <h1 className="font-display uppercase font-bold text-4xl sm:text-5xl xl:text-6xl text-white text-shadow-glow leading-tight break-words">
           {champ.name}
         </h1>
@@ -47,12 +47,12 @@ export default function GroupChampion({ matches }: { matches: MatchDTO[] }) {
           {champ.won} wins · {champ.lost} losses · {champ.pointsFor} points scored
         </p>
         {wonPlayoff && (
-          <p className="text-gold/80 text-xs sm:text-sm mt-2 uppercase tracking-widest">
+          <p className="text-gold text-xs sm:text-sm mt-2 uppercase tracking-widest">
             Won the deciding final v {second?.name}
           </p>
         )}
         {decidedOnPoints && (
-          <p className="text-gold/80 text-xs sm:text-sm mt-2 uppercase tracking-widest">
+          <p className="text-gold text-xs sm:text-sm mt-2 uppercase tracking-widest">
             Decided on points scored ({champ.pointsFor} v {second!.pointsFor})
           </p>
         )}
@@ -69,7 +69,7 @@ export default function GroupChampion({ matches }: { matches: MatchDTO[] }) {
             <div className="text-center rounded-2xl border border-white/15 bg-court-panel px-5 py-3">
               <p className="text-2xl sm:text-3xl mb-1 leading-none">🥈</p>
               <p className="font-display uppercase text-base sm:text-lg text-white">{second.name}</p>
-              <p className="text-white/50 text-xs sm:text-sm">
+              <p className="text-white/80 text-xs sm:text-sm">
                 {second.won}W · {second.pointsFor} pts
               </p>
             </div>
@@ -78,7 +78,7 @@ export default function GroupChampion({ matches }: { matches: MatchDTO[] }) {
             <div className="text-center rounded-2xl border border-white/10 bg-court-panel px-5 py-2.5">
               <p className="text-xl sm:text-2xl mb-1 leading-none">🥉</p>
               <p className="font-display uppercase text-sm sm:text-base text-white/90">{third.name}</p>
-              <p className="text-white/40 text-xs sm:text-sm">
+              <p className="text-white/70 text-xs sm:text-sm">
                 {third.won}W · {third.pointsFor} pts
               </p>
             </div>
@@ -88,7 +88,7 @@ export default function GroupChampion({ matches }: { matches: MatchDTO[] }) {
 
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1 }} className="flex items-center gap-3">
         <ClubLogo size={30} />
-        <p className="text-white/40 uppercase tracking-[0.3em] text-[10px] sm:text-xs">Tournament Complete</p>
+        <p className="text-white/70 uppercase tracking-[0.3em] text-xs sm:text-xs">Tournament Complete</p>
       </motion.div>
     </div>
   );

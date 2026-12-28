@@ -111,3 +111,34 @@
     transform: translateY(0);
   }
 }
+
+/*
+ * One side of the scoring pad.
+ *
+ * Sized off the zone itself rather than off the screen, because the zone is
+ * half a phone's height when it is upright and most of it when it is on its
+ * side. The first size in each pair is for a browser without container units.
+ */
+.v3-tap {
+  container-type: size;
+}
+.v3-tap-name {
+  font-size: 1.6rem;
+  font-size: clamp(1.25rem, min(13cqh, 9cqw), 3rem);
+}
+.v3-tap-points {
+  font-size: 11vh;
+  font-size: clamp(2.75rem, min(46cqh, 38cqw), 15rem);
+}
+.v3-tap-race {
+  font-size: 13vh;
+  font-size: clamp(3rem, min(56cqh, 60cqw), 18rem);
+}
+.v3-tap-count {
+  font-size: 8vh;
+  font-size: clamp(2.25rem, min(34cqh, 27cqw), 11rem);
+}
+.v3-tap-label {
+  font-size: 0.8rem;
+  font-size: clamp(0.8rem, min(7cqh, 5.5cqw), 1.5rem);
+}

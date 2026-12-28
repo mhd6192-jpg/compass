@@ -7,7 +7,11 @@ import { motion } from "framer-motion";
 import { serveInfo } from "@/lib/scoring/serve";
 import { ServeBadge, ServeHandover, useServeHandover } from "@/components/v3/ServeIndicator";
 import SwapMatchSheet from "@/components/v3/SwapMatchSheet";
-import { canSwapOut } from "@/lib/v3/swap";
+import LineupBoard, { Choice } from "@/components/v3/LineupBoard";
+import ScoreSheet from "@/components/v3/ScoreSheet";
+import EventSheet from "@/components/v3/EventSheet";
+import Sheet from "@/components/v3/Sheet";
+import { canSwapOut, isPartScored } from "@/lib/v3/swap";
 import { postWithRetry } from "@/lib/v3/retry";
 import { useOutbox } from "@/components/v3/useOutbox";
 import { enqueue as enqueuePoint, clearMatch as clearOutboxMatch, forgetConfirmed, pendingFor, popLast, queuedFor } from "@/lib/v3/outbox";
@@ -65,57 +69,75 @@ function TapSide({
   const games = st.currentSet?.games[i] ?? 0;
   const points = st.currentGame?.display[i] ?? "—";
   const race = isPointsRace(st.config.tiebreakMode);
-  // In a race there are no sets or games to report — say what the race is instead.
-  const caption = race ? matchFormatLabel(1, st.config) : `Sets ${st.setsWon[i]} · Games ${games}`;
   const onMatchPoint = !!pressure && (pressure.suddenDeath || pressure.matchPointFor === slot);
 
   return (
     <button
       onClick={() => onTap(slot)}
-      className={`flex-1 min-h-0 rounded-3xl border-2 bg-court-panel active:border-gold active:bg-court-panel2 flex flex-col items-center justify-center gap-1 px-4 py-4 relative ${
-        serve?.slot === slot ? "border-gold/70" : "border-court-line"
+      className={`v3-tap flex-1 min-h-0 min-w-0 rounded-3xl border-[3px] bg-court-panel active:border-gold active:bg-court-panel2 ${
+        serve?.slot === slot ? "border-gold/80" : "border-court-line"
       }`}
     >
-      {onMatchPoint && (
-        <motion.span
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className={`absolute top-2.5 right-2.5 rounded-full border px-2.5 py-1 text-[10px] font-display font-bold uppercase tracking-widest ${
-            pressure!.suddenDeath ? "border-live/60 bg-live/15 text-live" : "border-gold/60 bg-gold/15 text-gold"
-          }`}
-        >
-          {pressure!.suddenDeath ? "Sudden death" : "Match point"}
-        </motion.span>
-      )}
-      {/* Only on the serving side, so a glance at the phone answers "who serves?"
-          without counting points back. */}
-      <ServeBadge serve={serve} slot={slot} size="0.6rem" ballSize={18} />
-      {/* Clamped, because the zone has a fixed share of a phone and the name is
-          the only thing in it with no bound. Measured at 320x568 with a 61-
-          character americano pairing: the name pushed the SCORE 20px past the
-          zone's own border and over the zone below it. A name that long is
-          getting shortened somewhere either way; better in the name than in the
-          number the coach is trying to read. */}
-      <span className="font-display uppercase font-bold text-2xl text-center leading-tight break-words line-clamp-2">
-        {player?.name ?? "TBD"}
-      </span>
-      <span className="text-white/40 text-xs uppercase tracking-widest [@media(max-height:560px)]:hidden">{caption}</span>
-      {/* Animates only when the displayed point actually changes — no `key` on a
-          poll-varying value, so a re-render with the same score is silent. */}
-      <motion.span
-        key={points}
-        initial={{ scale: 0.72, opacity: 0.45 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: "spring", bounce: 0.45, duration: 0.3 }}
-        className="font-display font-bold text-gold tabular-nums leading-none mt-1"
-        style={{ fontSize: "clamp(1.75rem, 9vh, 6rem)" }}
-      >
-        {points}
-      </motion.span>
-      <span className="text-white/30 text-[11px] uppercase tracking-widest mt-1 [@media(max-height:620px)]:hidden">
-        Tap to score
+      <span className="h-full w-full flex flex-col items-center justify-center gap-[2cqh] px-3 py-2">
+        {/* Clamped, because the zone has a fixed share of a phone and the name is
+            the only thing in it with no bound. Measured at 320x568 with a 61-
+            character americano pairing: the name pushed the SCORE 20px past the
+            zone's own border and over the zone below it. A name that long is
+            getting shortened somewhere either way; better in the name than in the
+            number the coach is trying to read. */}
+        <span className="v3-tap-name font-display uppercase font-bold text-center leading-[1.1] break-words line-clamp-2 max-w-full">
+          {player?.name ?? "TBD"}
+        </span>
+        {/* Only on the serving side, so a glance at the phone answers "who serves?"
+            without counting points back. */}
+        {(onMatchPoint || serve?.slot === slot) && (
+          <span className="flex items-center justify-center gap-2 flex-wrap">
+            <ServeBadge serve={serve} slot={slot} size="0.75rem" ballSize={18} />
+            {onMatchPoint && (
+              <motion.span
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className={`rounded-full px-3 py-1 text-xs font-display font-bold uppercase tracking-wider ${
+                  pressure!.suddenDeath ? "bg-live text-white" : "bg-gold text-court-bg"
+                }`}
+              >
+                {pressure!.suddenDeath ? "Sudden death" : "Match point"}
+              </motion.span>
+            )}
+          </span>
+        )}
+        {/* Three numbers with their names under them. They were one grey line of
+            small print — "Sets 1 · Games 4" — which nobody could read with the
+            phone on a bench, and a coach on their feet had to stop to. */}
+        <span className="flex items-end justify-center gap-[5cqw] tabular-nums font-display font-bold leading-none">
+          {!race && st.config.bestOfSets > 1 && <Count value={st.setsWon[i]} label="Sets" />}
+          {!race && <Count value={games} label="Games" />}
+          <span className="flex flex-col items-center gap-[1cqh]">
+            {/* Animates only when the displayed point actually changes — no `key` on a
+                poll-varying value, so a re-render with the same score is silent. */}
+            <motion.span
+              key={points}
+              initial={{ scale: 0.72, opacity: 0.45 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: "spring", bounce: 0.45, duration: 0.3 }}
+              className={`text-gold ${race ? "v3-tap-race" : "v3-tap-points"}`}
+            >
+              {points}
+            </motion.span>
+            <span className="v3-tap-label uppercase font-medium text-white/85">Points</span>
+          </span>
+        </span>
       </span>
     </button>
+  );
+}
+
+function Count({ value, label }: { value: number; label: string }) {
+  return (
+    <span className="flex flex-col items-center gap-[1cqh]">
+      <span className="v3-tap-count text-white">{value}</span>
+      <span className="v3-tap-label uppercase font-medium text-white/85">{label}</span>
+    </span>
   );
 }
 
@@ -136,7 +158,7 @@ function OutboxBanner({ queued, status }: { queued: number; status: string }) {
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
       className={`shrink-0 flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs ${
-        offline ? "bg-gold/15 text-gold border border-gold/30" : "bg-white/5 text-white/60 border border-white/10"
+        offline ? "bg-gold/15 text-gold border border-gold/30" : "bg-white/5 text-white/85 border border-white/10"
       }`}
     >
       <span className={offline ? "" : "animate-pulse"}>{offline ? "📴" : "☁️"}</span>
@@ -156,11 +178,24 @@ function ScorePad({ match, onTap }: { match: MatchDTO; onTap: (slot: 1 | 2) => v
   const pressure = match.status === "in_progress" ? pressureInfo(match.state, match.state.config) : null;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-3 relative">
+    <div className="flex-1 min-h-0 min-w-0 flex flex-col land:flex-row gap-3 land:mb-2 relative">
       <TapSide match={match} slot={1} onTap={onTap} serve={serve} pressure={pressure} />
       <TapSide match={match} slot={2} onTap={onTap} serve={serve} pressure={pressure} />
       {handoverName && <ServeHandover key={`serve-${handedTo}-${match.state.totalPoints}`} name={handoverName} />}
     </div>
+  );
+}
+
+function Action({ icon, label, onClick, disabled }: { icon: string; label: string; onClick: () => void; disabled: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className="rounded-xl border border-white/30 bg-court-panel min-h-[3.25rem] px-1 flex flex-col items-center justify-center text-white disabled:opacity-50"
+    >
+      <span aria-hidden className="text-xl leading-none">{icon}</span>
+      <span className="font-display uppercase text-sm leading-tight">{label}</span>
+    </button>
   );
 }
 
@@ -180,6 +215,12 @@ function CoachConsole({ courtId }: { courtId: number }) {
   const [retireSlot, setRetireSlot] = useState<1 | 2 | null>(null);
   const [retireReason, setRetireReason] = useState("Retired");
   const [swapOpen, setSwapOpen] = useState(false);
+  const [lineupOpen, setLineupOpen] = useState(false);
+  const [eventOpen, setEventOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // The match as it was when the sheet opened. Correcting a result reopens it,
+  // and the sheet must not change under the coach's thumbs when that lands.
+  const [scoreFor, setScoreFor] = useState<MatchDTO | null>(null);
   const [swapRetrying, setSwapRetrying] = useState(false);
   const [courtRetrying, setCourtRetrying] = useState(false);
 
@@ -252,13 +293,13 @@ function CoachConsole({ courtId }: { courtId: number }) {
    * Re-sending is harmless in itself, since placing a match already on that slot
    * changes nothing.
    */
-  async function swapIn(matchId: string) {
+  async function swapIn(matchId: string, resetScore: boolean) {
     setError(null);
     setBusy(true);
     setSwapRetrying(false);
     const out = await postWithRetry(
       `/api/matches/${matchId}/court`,
-      { courtId, slot: "current", pin },
+      { courtId, slot: "current", pin, resetScore },
       () => setSwapRetrying(true)
     );
     setBusy(false);
@@ -427,7 +468,9 @@ function CoachConsole({ courtId }: { courtId: number }) {
     const expectedLastSeq = useV3Store.getState().serverPointsFor(match.id);
     const out = await postWithRetry<{ removed: boolean }>(
       `/api/matches/${match.id}/undo`,
-      { pin, expectedLastSeq: expectedLastSeq || undefined },
+      // `reopen` makes taking a result back safe to repeat. Without it, a second
+      // attempt finds the match open again and removes a point from it.
+      { pin, expectedLastSeq: expectedLastSeq || undefined, reopen: match.status === "completed" || undefined },
       () => setCourtRetrying(true)
     );
     setBusy(false);
@@ -509,36 +552,42 @@ function CoachConsole({ courtId }: { courtId: number }) {
   }
 
   const header = (
-    <header className="flex items-center justify-between gap-3 pb-3 clear-notch sticky top-0 bg-court-bg/95 backdrop-blur z-20 border-b border-court-line -mx-4 px-4">
+    <header className="flex items-center justify-between gap-3 pb-3 land:pb-1.5 clear-notch sticky top-0 bleed z-20">
       <div className="flex items-center gap-3 min-w-0">
         <ClubMark size={30} />
         <div className="min-w-0">
-          <p className="font-display uppercase tracking-[0.3em] text-gold/80 text-[10px]">Coach console</p>
+          <p className="font-display uppercase tracking-[0.2em] text-gold text-xs hidden sm:block land:hidden">Coach console</p>
           <h1 className="font-display text-xl uppercase font-bold leading-none truncate">{courtLabel}</h1>
+          {/* Under the court's name, not beside it: on a phone the two together
+              left no room for the number, which is the part that matters. */}
+          {stage.stage === "live" && (
+            <p className="flex items-center gap-1 text-xs uppercase text-live font-bold leading-none mt-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-live animate-pulse" /> On air
+            </p>
+          )}
         </div>
       </div>
       <div className="flex items-center gap-2 shrink-0">
-        {stage.stage === "live" && (
-          <span className="flex items-center gap-1 text-[10px] uppercase text-live font-bold">
-            <span className="w-1.5 h-1.5 rounded-full bg-live animate-pulse" /> On air
-          </span>
-        )}
         <PinBar invalid={pinInvalid} onDismissInvalid={() => setPinInvalid(false)} />
+        <button
+          onClick={() => setEventOpen(true)}
+          className="rounded-xl border border-gold/60 text-gold font-display uppercase text-sm px-3 min-h-[2.75rem]"
+        >
+          Standings
+        </button>
       </div>
     </header>
   );
 
   const footerLinks = (
-    <div className="flex items-center justify-center gap-3 mt-6 mb-10 safe-bottom flex-wrap">
-      <Link href="/v3/coach?change=1" className="text-white/45 text-xs underline underline-offset-4 py-2.5 px-1">
+    <div className="flex items-center justify-center gap-x-6 mt-6 mb-10 safe-bottom flex-wrap">
+      <Link href="/v3/coach?change=1" className="text-white/85 text-sm underline underline-offset-4 py-2.5 px-1">
         Change court
       </Link>
-      <span className="text-white/15">·</span>
-      <Link href={`/v3/tv/${courtId}`} className="text-white/45 text-xs underline underline-offset-4 py-2.5 px-1">
+      <Link href={`/v3/tv/${courtId}`} className="text-white/85 text-sm underline underline-offset-4 py-2.5 px-1">
         Open this court&apos;s TV
       </Link>
-      <span className="text-white/15">·</span>
-      <Link href="/v3/ceremony" className="text-white/45 text-xs underline underline-offset-4 py-2.5 px-1">
+      <Link href="/v3/ceremony" className="text-white/85 text-sm underline underline-offset-4 py-2.5 px-1">
         Awards
       </Link>
     </div>
@@ -552,7 +601,7 @@ function CoachConsole({ courtId }: { courtId: number }) {
         <div className="flex-1 flex flex-col items-center justify-center text-center gap-4">
           <p className="text-5xl">🏆</p>
           <h2 className="font-display uppercase text-xl">The awards presentation is on the screens</h2>
-          <p className="text-white/50 text-sm">Court screens return to normal when the presentation is closed.</p>
+          <p className="text-white/80 text-sm">Court screens return to normal when the presentation is closed.</p>
           <Link href="/v3/ceremony" className="rounded-xl bg-gold text-court-bg font-display uppercase font-bold px-6 py-3">
             Open the announcer remote
           </Link>
@@ -584,8 +633,8 @@ function CoachConsole({ courtId }: { courtId: number }) {
 
   return (
     <main
-      className={`p-4 max-w-lg mx-auto flex flex-col ${
-        scoring ? "h-[100svh] overflow-hidden" : "min-h-[100svh]"
+      className={`clear-sides w-full mx-auto flex flex-col ${
+        scoring ? "max-w-3xl land:max-w-none h-[100svh] overflow-hidden" : "max-w-lg land:max-w-3xl min-h-[100svh]"
       } ${lost ? "clear-band" : ""}`}
     >
       {header}
@@ -594,18 +643,18 @@ function CoachConsole({ courtId }: { courtId: number }) {
 
       {/* --- held winner: the TV is frozen until this button is pressed ----- */}
       {view.screen === "winner" && match && (
-        <div className="flex-1 flex flex-col justify-center gap-5 py-6">
-          <div className="rounded-3xl border-2 border-gold bg-court-panel p-6 text-center">
-            <p className="text-5xl mb-2">🏆</p>
-            <p className="font-display uppercase tracking-[0.3em] text-gold text-xs mb-2">Winner on {courtLabel}</p>
+        <div className="flex-1 flex flex-col justify-center gap-5 land:gap-3 py-6 land:py-3">
+          <div className="rounded-3xl border-2 border-gold bg-court-panel p-6 land:py-3 text-center">
+            <p className="text-5xl mb-2 land:hidden">🏆</p>
+            <p className="font-display uppercase tracking-[0.2em] text-gold text-sm mb-2 land:mb-1">Winner on {courtLabel}</p>
             <h2 className="font-display font-bold uppercase text-3xl text-gold break-words">{view.winnerName}</h2>
-            <p className="text-white/50 text-sm mt-2">
-              def. {view.loserName}
+            <p className="text-white/90 text-lg leading-snug mt-2 land:mt-1">
+              beat {view.loserName}
               {match.forcedEnd ? ` · ${match.forcedEndReason ?? "walkover"}` : ` · ${formatMatchScoreLine(match)}`}
             </p>
           </div>
 
-          <p className="text-white/45 text-sm text-center px-4">
+          <p className="text-white/85 text-sm text-center px-4">
             The TV is holding this celebration. Finish when the players have left the court.
           </p>
 
@@ -620,13 +669,20 @@ function CoachConsole({ courtId }: { courtId: number }) {
           <button
             onClick={undo}
             disabled={busy}
-            className="rounded-xl border border-court-line text-white/60 font-display uppercase text-sm py-3"
+            className="rounded-xl border border-court-line text-white/85 font-display uppercase text-sm py-3"
           >
             Undo last point (wrong result)
           </button>
+          <button
+            onClick={() => setScoreFor(match)}
+            disabled={busy}
+            className="rounded-xl border border-court-line text-white/85 font-display uppercase text-sm py-3 disabled:opacity-50"
+          >
+            Type the right score
+          </button>
 
           {upNext && (
-            <p className="text-white/35 text-xs text-center">
+            <p className="text-white/85 text-sm text-center">
               Up next here: {upNext.player1?.name ?? "TBD"} vs {upNext.player2?.name ?? "TBD"}
             </p>
           )}
@@ -635,75 +691,80 @@ function CoachConsole({ courtId }: { courtId: number }) {
 
       {/* --- live scoring --------------------------------------------------- */}
       {view.screen === "live" && match && (
-        <div className="flex-1 min-h-0 flex flex-col gap-3 py-3">
+        <div className="flex-1 min-h-0 flex flex-col gap-3 land:gap-2 pt-3 land:pt-2">
           <OutboxBanner queued={queued} status={outbox.status} />
-          <div className="flex items-center justify-between gap-2">
+          <div className="shrink-0 flex items-center justify-between gap-2">
             <BracketBadge bracket={match.bracket} roundName={match.roundName} size="sm" />
-            <span className="text-white/35 text-[11px] uppercase tracking-widest">
-              {match.status === "in_progress" ? "Scoring live" : "Ready — first point starts the clock"}
+            <span className="text-white/85 text-sm font-display tabular-nums truncate">
+              {match.status !== "in_progress"
+                ? "Ready: the first point starts the clock"
+                : match.state.completedSets.length > 0 && !isPointsRace(config.tiebreakMode)
+                  ? `Sets played: ${match.state.completedSets.map((x) => `${x.games[0]}–${x.games[1]}`).join("  ")}`
+                  : matchFormatLabel(config.bestOfSets, match.state.config)}
             </span>
           </div>
 
-          <ScorePad match={match} onTap={handleTap} />
+          {/* Held sideways, the two sides of the court are side by side and the
+              buttons stand in a column at the edge, under a thumb. */}
+          <div className="flex-1 min-h-0 flex flex-col land:flex-row gap-3">
+            <ScorePad match={match} onTap={handleTap} />
 
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              onClick={undo}
-              disabled={busy}
-              className="rounded-xl border border-court-line py-3 font-display uppercase text-sm text-white/70"
-            >
-              ↶ Undo
-            </button>
-            <Link
-              href={`/scorer/${match.id}?score=1`}
-              className="rounded-xl border border-court-line py-3 font-display uppercase text-sm text-white/70 text-center"
-            >
-              Edit score
-            </Link>
-            <button
-              onClick={() => {
-                setRetireOpen(true);
-                setRetireSlot(null);
-              }}
-              className="rounded-xl border border-court-line py-3 font-display uppercase text-sm text-white/70"
-            >
-              Retire
-            </button>
+            {/* Players and Change are here as well as on the start screen because
+                the wrong names are usually noticed a few points in, once the
+                coach looks up at the TV. Both ask before they wipe anything. */}
+            <div className="shrink-0 grid grid-cols-4 gap-2 land:grid-cols-1 land:w-24 mb-3 land:mb-2">
+              <Action onClick={undo} disabled={busy} icon="↶" label="Undo" />
+              <Action onClick={() => setScoreFor(match)} disabled={busy} icon="✎" label="Score" />
+              <Action onClick={() => setLineupOpen(true)} disabled={busy} icon="⇄" label="Players" />
+              <Action onClick={() => setMoreOpen(true)} disabled={busy} icon="⋯" label="More" />
+            </div>
           </div>
         </div>
       )}
 
       {/* --- a match is on the court but the TV is not showing it yet ------- */}
       {view.screen !== "live" && view.screen !== "winner" && match && (
-        <div className="flex-1 flex flex-col justify-center gap-5 py-6">
-          <div className="rounded-3xl border border-court-line bg-court-panel p-6 text-center">
+        <div className="flex-1 flex flex-col justify-center gap-4 py-5">
+          <div className="rounded-3xl border border-court-line bg-court-panel p-6 land:p-4 text-center">
             <BracketBadge bracket={match.bracket} roundName={match.roundName} size="sm" />
-            <p className="font-display font-bold uppercase text-2xl mt-3 break-words">{match.player1?.name ?? "TBD"}</p>
-            <p className="text-gold/70 font-display uppercase text-sm my-1">vs</p>
-            <p className="font-display font-bold uppercase text-2xl break-words">{match.player2?.name ?? "TBD"}</p>
+            <div className="mt-3 flex flex-col land:flex-row items-center justify-center gap-1 land:gap-6">
+              <p className="font-display font-bold uppercase text-3xl leading-tight break-words land:flex-1 land:text-right">{match.player1?.name ?? "TBD"}</p>
+              <p className="text-gold font-display uppercase text-base">vs</p>
+              <p className="font-display font-bold uppercase text-3xl leading-tight break-words land:flex-1 land:text-left">{match.player2?.name ?? "TBD"}</p>
+            </div>
           </div>
 
           <button
             onClick={() => callCourt("live", match.id)}
             disabled={busy || !match.player1 || !match.player2}
-            className="rounded-2xl bg-gold text-court-bg font-display uppercase font-bold text-xl py-6 disabled:opacity-50"
+            className="rounded-2xl bg-gold text-court-bg font-display uppercase font-bold text-2xl py-6 land:py-4 disabled:opacity-50"
           >
-            {courtRetrying ? "Reconnecting…" : "▶ Start match · take over the TV"}
+            {courtRetrying ? "Reconnecting…" : "▶ Start match"}
           </button>
+          <p className="text-white/80 text-sm text-center -mt-2">This also puts the scoreboard on the court&apos;s TV.</p>
 
-          {canSwapOut(match) && (
+          <div className="grid grid-cols-1 land:grid-cols-2 gap-3">
             <button
-              onClick={() => setSwapOpen(true)}
+              onClick={() => setLineupOpen(true)}
               disabled={busy}
-              className="rounded-2xl border border-court-line text-white/70 font-display uppercase text-sm py-4 disabled:opacity-50"
+              className="rounded-2xl border-2 border-gold/60 px-4 py-3 text-left disabled:opacity-50"
             >
-              Someone missing? Change the match
+              <span className="block font-display uppercase font-bold text-gold text-lg">Wrong players?</span>
+              <span className="block text-white/85 text-sm">Swap somebody, or put a new name in.</span>
             </button>
-          )}
-
-          <p className="text-white/40 text-xs text-center px-6">
-            The court screen becomes a full-screen scoreboard. Scoring a point starts it automatically if you forget.
-          </p>
+            {canSwapOut(match) && (
+              <button
+                onClick={() => setSwapOpen(true)}
+                disabled={busy}
+                className="rounded-2xl border-2 border-court-line px-4 py-3 text-left disabled:opacity-50"
+              >
+                <span className="block font-display uppercase font-bold text-white text-lg">
+                  {isPartScored(match) ? "Wrong match?" : "Play another match first"}
+                </span>
+                <span className="block text-white/85 text-sm">This one goes back in the queue.</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -716,7 +777,7 @@ function CoachConsole({ courtId }: { courtId: number }) {
           {allPlayed ? (
             <>
               <h2 className="font-display uppercase text-xl">All matches are complete</h2>
-              <p className="text-white/45 text-sm">The screens are waiting for the results presentation.</p>
+              <p className="text-white/70 text-sm">The screens are waiting for the results presentation.</p>
               <Link href="/v3/ceremony" className="rounded-xl bg-gold text-court-bg font-display uppercase font-bold px-6 py-3">
                 Go to the awards remote
               </Link>
@@ -724,7 +785,7 @@ function CoachConsole({ courtId }: { courtId: number }) {
           ) : view.unusedAllNight ? (
             <>
               <h2 className="font-display uppercase text-xl">{courtLabel} is not being used tonight</h2>
-              <p className="text-white/45 text-sm">
+              <p className="text-white/70 text-sm">
                 This format plays one round at a time, and tonight&rsquo;s field fills fewer courts than were picked at setup — so no
                 match will ever be assigned here. The other courts have it covered.
               </p>
@@ -732,7 +793,7 @@ function CoachConsole({ courtId }: { courtId: number }) {
           ) : (
             <>
               <h2 className="font-display uppercase text-xl">No match on {courtLabel} yet</h2>
-              <p className="text-white/45 text-sm">This console wakes up as soon as a match is assigned here.</p>
+              <p className="text-white/70 text-sm">This console wakes up as soon as a match is assigned here.</p>
             </>
           )}
         </div>
@@ -742,9 +803,9 @@ function CoachConsole({ courtId }: { courtId: number }) {
 
       {/* --- confirm the match-winning point -------------------------------- */}
       {confirmWin && match && (
-        <div className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-6">
-          <div className="w-full max-w-sm rounded-3xl border border-gold/50 bg-court-panel p-6 text-center">
-            <p className="text-4xl mb-3">🏁</p>
+        <div className="fixed inset-0 z-40 bg-black/85 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl border border-gold/50 bg-court-panel p-6 land:p-4 text-center">
+            <p className="text-4xl mb-3 land:hidden">🏁</p>
             <h3 className="font-display uppercase text-lg mb-1">This point wins the match</h3>
             <p className="text-gold font-display font-bold uppercase text-2xl mb-4 break-words">{confirmWin.winnerName}</p>
             <div className="flex flex-col gap-2">
@@ -760,13 +821,69 @@ function CoachConsole({ courtId }: { courtId: number }) {
               </button>
               <button
                 onClick={() => setConfirmWin(null)}
-                className="rounded-xl border border-court-line py-3 font-display uppercase text-white/60"
+                className="rounded-xl border border-court-line py-3 font-display uppercase text-white/85"
               >
                 Cancel
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {eventOpen && <EventSheet highlight={match} onClose={() => setEventOpen(false)} />}
+
+      {lineupOpen && (
+        <LineupBoard
+          courtId={courtId}
+          onClose={() => setLineupOpen(false)}
+          onChanged={() => {
+            // The pad counts the next tap on from what it last showed, and a
+            // score that has just been wiped is not that.
+            liveStateRef.current = null;
+          }}
+        />
+      )}
+
+      {scoreFor && (
+        <ScoreSheet
+          match={scoreFor}
+          onClose={() => setScoreFor(null)}
+          onSaved={() => {
+            liveStateRef.current = null;
+            setScoreFor(null);
+          }}
+        />
+      )}
+
+      {moreOpen && match && (
+        <Sheet title={courtLabel} onClose={() => setMoreOpen(false)}>
+          <Choice
+            label="Play a different match here"
+            detail="This one goes back in the queue."
+            disabled={!canSwapOut(match)}
+            onClick={() => {
+              setMoreOpen(false);
+              setSwapOpen(true);
+            }}
+          />
+          <Choice
+            label="End the match early"
+            detail="A retirement, an injury or a walkover."
+            onClick={() => {
+              setMoreOpen(false);
+              setRetireSlot(null);
+              setRetireOpen(true);
+            }}
+          />
+          <Choice
+            label="Standings, next matches and results"
+            onClick={() => {
+              setMoreOpen(false);
+              setEventOpen(true);
+            }}
+          />
+          {footerLinks}
+        </Sheet>
       )}
 
       {/* --- retirement / walkover ------------------------------------------ */}
@@ -785,10 +902,11 @@ function CoachConsole({ courtId }: { courtId: number }) {
       )}
 
       {retireOpen && match && (
-        <div className="fixed inset-0 z-40 bg-black/80 flex items-end sm:items-center justify-center p-4">
+        <div className="fixed inset-0 z-40 bg-black/80 overflow-y-auto">
+         <div className="min-h-full flex items-end sm:items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-3xl border border-court-line bg-court-panel p-6">
             <h3 className="font-display uppercase text-lg mb-3">End the match early</h3>
-            <p className="text-white/45 text-sm mb-3">Who takes the win?</p>
+            <p className="text-white/70 text-sm mb-3">Who takes the win?</p>
             <div className="flex flex-col gap-2 mb-4">
               {([1, 2] as const).map((slot) => {
                 const player = slot === 1 ? match.player1 : match.player2;
@@ -821,12 +939,13 @@ function CoachConsole({ courtId }: { courtId: number }) {
               </button>
               <button
                 onClick={() => setRetireOpen(false)}
-                className="rounded-xl border border-court-line py-3 font-display uppercase text-white/60"
+                className="rounded-xl border border-court-line py-3 font-display uppercase text-white/85"
               >
                 Cancel
               </button>
             </div>
           </div>
+         </div>
         </div>
       )}
     </main>
@@ -839,7 +958,7 @@ export default function CoachCourtPage() {
 
   if (!Number.isInteger(courtId)) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-white/50">
+      <div className="min-h-screen flex items-center justify-center text-white/80">
         Bad court in the URL — try <span className="text-gold ml-1">/v3/coach/2</span>
       </div>
     );

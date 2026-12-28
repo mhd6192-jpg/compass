@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useOrganiserStore } from "@/store/useOrganiserStore";
 
 /**
  * Saving the night's results without wiping the draw.
@@ -18,7 +19,10 @@ import Link from "next/link";
  */
 export default function SaveResultsSheet() {
   const [open, setOpen] = useState(false);
-  const [pin, setPin] = useState("");
+  // Typed once an evening: the same PIN opens the social list and changes the
+  // draw, and none of them should ask for it again.
+  const pin = useOrganiserStore((s) => s.pin);
+  const setPin = useOrganiserStore((s) => s.setPin);
   const [label, setLabel] = useState("");
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,16 +51,15 @@ export default function SaveResultsSheet() {
   return (
     <section className="rounded-2xl border border-court-line bg-court-panel p-4">
       <button onClick={() => setOpen((v) => !v)} className="w-full flex items-center justify-between gap-3 text-left py-2 -my-2">
-        <h2 className="font-display uppercase text-sm text-white/60">Tonight&apos;s results</h2>
-        <span className="text-white/30 text-xs font-display uppercase">{open ? "Hide" : "Send them out now?"}</span>
+        <h2 className="font-display uppercase text-lg text-white">Save the results</h2>
+        <span className="text-white/85 text-sm font-display uppercase">{open ? "Hide" : "To share or print"}</span>
       </button>
 
       {open && (
         <div className="mt-4 flex flex-col gap-3">
-          <p className="text-white/40 text-xs">
-            Saves the standings as they stand to Past events, where they can be copied or printed. The draw is not
-            touched — play carries on. Saving again later updates the same entry rather than adding a second one, so
-            the reset at the end of the night will not duplicate it.
+          <p className="text-white/85 text-sm">
+            Puts the standings into Past events, where they can be copied or printed. Play carries on, and saving again
+            later updates the same entry.
           </p>
 
           <input
@@ -66,19 +69,19 @@ export default function SaveResultsSheet() {
             inputMode="numeric"
             autoComplete="off"
             placeholder="Organiser PIN"
-            className="w-full rounded-xl border border-court-line bg-court-bg px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-white/30 bg-court-bg px-4 py-3 text-base"
           />
           <input
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="Name it (optional) — e.g. Tuesday night"
-            className="w-full rounded-xl border border-court-line bg-court-bg px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-white/30 bg-court-bg px-4 py-3 text-base"
           />
 
           <button
             onClick={save}
             disabled={busy || !pin}
-            className="rounded-xl bg-gold text-court-bg font-display uppercase text-sm py-2.5 disabled:opacity-40"
+            className="rounded-xl bg-gold text-court-bg font-display uppercase font-bold text-base min-h-[3rem] disabled:opacity-50"
           >
             {busy ? "Saving…" : "Save to past events"}
           </button>

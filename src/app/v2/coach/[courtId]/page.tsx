@@ -7,7 +7,7 @@ import { motion } from "framer-motion";
 import { serveInfo } from "@/lib/scoring/serve";
 import { ServeBadge, ServeHandover, useServeHandover } from "@/components/v2/ServeIndicator";
 import SwapMatchSheet from "@/components/v2/SwapMatchSheet";
-import { canSwapOut } from "@/lib/v2/swap";
+import { canSwapOut, isPartScored } from "@/lib/v2/swap";
 import { postWithRetry } from "@/lib/v2/retry";
 import { useOutbox } from "@/components/v2/useOutbox";
 import { enqueue as enqueuePoint, clearMatch as clearOutboxMatch, forgetConfirmed, pendingFor, popLast, queuedFor } from "@/lib/v2/outbox";
@@ -395,7 +395,9 @@ function CoachConsole({ courtId }: { courtId: number }) {
     const expectedLastSeq = useV2Store.getState().serverPointsFor(match.id);
     const out = await postWithRetry<{ removed: boolean }>(
       `/api/matches/${match.id}/undo`,
-      { pin, expectedLastSeq: expectedLastSeq || undefined },
+      // `reopen` makes taking a result back safe to repeat. Without it, a second
+      // attempt finds the match open again and removes a point from it.
+      { pin, expectedLastSeq: expectedLastSeq || undefined, reopen: match.status === "completed" || undefined },
       () => setCourtRetrying(true)
     );
     setBusy(false);
@@ -647,7 +649,8 @@ function CoachConsole({ courtId }: { courtId: number }) {
             {courtRetrying ? "Reconnecting…" : "▶ Start match · take over the TV"}
           </button>
 
-          {canSwapOut(match) && (
+          {/* v2's sheet cannot confirm wiping a score, so a scored match is v3's job. */}
+          {canSwapOut(match) && !isPartScored(match) && (
             <button
               onClick={() => setSwapOpen(true)}
               disabled={busy}

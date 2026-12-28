@@ -117,6 +117,61 @@ export async function ensureCourtLive(prisma: PrismaClient, courtId: number, mat
   }
 }
 
+/**
+ * Keep a court's TV on air across a change of match.
+ *
+ * A court whose TV was live on a match that has just been moved off it used to
+ * drop to the idle screen (see `resolveCourtScreen`), and stayed there until
+ * the coach found the Go Live button again — on a night when the change was
+ * made precisely because four people were already standing on that court
+ * waiting to start. If the court has a match at its front now, the TV follows
+ * it there; if it has nothing, it goes idle on purpose rather than by accident.
+ *
+ * Only courts that were live are touched. An idle TV stays idle: going on air
+ * is still the coach's call, this only stops a change from undoing it.
+ */
+export async function followCourtMoves(prisma: PrismaClient, movedIds: string[]): Promise<void> {
+  if (movedIds.length === 0) return;
+  try {
+    const stages = await prisma.courtStage.findMany({
+      where: { stage: "live", activeMatchId: { in: movedIds } },
+    });
+    for (const s of stages) {
+      const front = await prisma.match.findFirst({
+        where: { courtId: s.courtId, courtSlot: "current", status: { not: "completed" } },
+        select: { id: true },
+      });
+      if (front?.id === s.activeMatchId) continue;
+      await writeCourtStage(
+        prisma,
+        s.courtId,
+        front ? { stage: "live", activeMatchId: front.id } : { stage: "idle", activeMatchId: null }
+      );
+    }
+  } catch (e) {
+    // A v1-only database has no court stages; moving a match must not fail for it.
+    if (!isMissingTable(e)) throw e;
+  }
+}
+
+/**
+ * The same, for a TV whose match was deleted under it.
+ *
+ * Somebody leaving takes their unplayed matches with them, and that can include
+ * the one a court is showing while the players warm up.
+ */
+export async function followDeletedMatches(prisma: PrismaClient): Promise<void> {
+  try {
+    const live = await prisma.courtStage.findMany({ where: { stage: "live", activeMatchId: { not: null } } });
+    const ids = live.map((s) => s.activeMatchId!);
+    if (ids.length === 0) return;
+    const here = new Set((await prisma.match.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((m) => m.id));
+    await followCourtMoves(prisma, ids.filter((id) => !here.has(id)));
+  } catch (e) {
+    if (!isMissingTable(e)) throw e;
+  }
+}
+
 async function readCeremonyRow(prisma: PrismaClient) {
   return (
     (await prisma.ceremony.findUnique({ where: { id: CEREMONY_ID } })) ??

@@ -23,7 +23,7 @@ export default function PinBar({ invalid, onDismissInvalid }: { invalid?: boolea
           setDraft(pin);
           setEditing(true);
         }}
-        className="text-xs text-white/40 underline underline-offset-4 shrink-0"
+        className="text-sm text-white/85 underline underline-offset-4 shrink-0 min-h-[2.5rem] px-1"
       >
         PIN set ✓
       </button>

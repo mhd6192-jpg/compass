@@ -6,12 +6,14 @@ import V3Gate from "@/components/v3/V3Gate";
 import CeremonyScreen from "@/components/v3/CeremonyScreen";
 import V3Standings from "@/components/v3/V3Standings";
 import ClubLogo from "@/components/shared/ClubLogo";
+import PhoneBoard from "@/components/v3/PhoneBoard";
 import PlayerQr from "@/components/v3/PlayerQr";
 import { BRACKET_STYLE } from "@/lib/bracketStyle";
 import { useNow } from "@/components/v3/useNow";
 import { useWakeLock } from "@/components/v3/useWakeLock";
 import { useV3Store } from "@/store/useV3Store";
 import { buildVenueView, formatDuration, OVERDUE_MS, type CourtCard } from "@/lib/v3/venue";
+import { nowColumns, type ScoreColumn } from "@/lib/v3/scoreColumns";
 import { serveInfo } from "@/lib/scoring/serve";
 import { Ball } from "@/components/v3/ServeIndicator";
 
@@ -39,32 +41,28 @@ function formatLabel(t: {
 }
 
 /**
- * Type sizes for a court card, from how many share the wall.
+ * Type sizes for a court card, from the room the card really has.
  *
- * Every size is capped on BOTH axes. The old board scaled off width alone, so
- * a three-court wall in a laptop window ran its rows into the card's footer,
- * and the "Next:" line ended up printed across the second name. A card is a
- * fixed box: whatever the window, the two rows plus the header and footer
- * have to come out of the same height.
+ * The score sizes are shares of the card's own body (`cqw`, `cqh`), not of the
+ * screen. Shares of the screen were right until something else took a share of
+ * it: the strip that calls for missing players takes a tenth of the height, and
+ * the second name was then printed over the line below it.
  */
-function sizes(columns: number) {
-  // A share of the card's width: each card is roughly 95vw / columns wide, and
-  // a row has to hold a name beside up to three score cells.
-  const w = (share: number) => (share / columns).toFixed(2);
-  return {
-    // A single entrant on one line.
-    name: `clamp(1rem, min(${w(13)}vw, 8.5vh), 5rem)`,
-    // Each half of a pair, stacked.
-    pair: `clamp(0.8rem, min(${w(10.5)}vw, 6vh), 3.6rem)`,
-    // Games and points.
-    digit: `clamp(1.2rem, min(${w(14.5)}vw, 9vh), 6rem)`,
-    // The one number in a points race.
-    race: `clamp(2rem, min(${w(24)}vw, 13vh), 9rem)`,
-    label: "clamp(0.75rem, min(1.5vw, 2.6vh), 1.7rem)",
-    small: "clamp(0.5rem, min(0.85vw, 1.6vh), 0.95rem)",
-    pill: "clamp(0.5rem, min(0.8vw, 1.5vh), 0.9rem)",
-  };
-}
+const SIZE = {
+  // A single entrant on one line, and each half of a pair, stacked.
+  name: "min(11cqw, 32cqh)",
+  pair: "min(9.5cqw, 19.5cqh)",
+  // Sets, games and points.
+  digit: "min(12cqw, 37cqh)",
+  // The one number in a points race.
+  race: "min(24cqw, 45cqh)",
+  // The words above the numbers.
+  column: "min(4.2cqw, 10cqh)",
+  serve: "min(5cqw, 14cqh)",
+  label: "clamp(0.9rem, min(2.1vw, 3.6vh), 2.6rem)",
+  small: "clamp(0.7rem, min(1.25vw, 2.2vh), 1.5rem)",
+  pill: "clamp(0.65rem, min(1.15vw, 2vh), 1.35rem)",
+};
 
 /**
  * The two names on a side.
@@ -74,7 +72,7 @@ function sizes(columns: number) {
  * a score was cut to "HISHAM..." — a card that no longer said who was playing.
  * Two shorter lines are read from across a room; one truncated one is not.
  */
-function SideName({ match, slot, tone, size }: { match: MatchDTO; slot: 1 | 2; tone: string; size: ReturnType<typeof sizes> }) {
+function SideName({ match, slot, tone }: { match: MatchDTO; slot: 1 | 2; tone: string }) {
   const player = slot === 1 ? match.player1 : match.player2;
   const members = slot === 1 ? match.player1Members : match.player2Members;
   const name = player?.name ?? "TBD";
@@ -85,7 +83,7 @@ function SideName({ match, slot, tone, size }: { match: MatchDTO; slot: 1 | 2; t
 
   if (parts.length !== 2) {
     return (
-      <p className={`flex-1 min-w-0 truncate font-display uppercase font-bold tracking-tight ${tone}`} style={{ fontSize: size.name, lineHeight: 1 }}>
+      <p className={`flex-1 min-w-0 truncate font-display uppercase font-bold tracking-tight ${tone}`} style={{ fontSize: SIZE.name, lineHeight: 1 }}>
         {name}
       </p>
     );
@@ -93,7 +91,7 @@ function SideName({ match, slot, tone, size }: { match: MatchDTO; slot: 1 | 2; t
   return (
     <div className="flex-1 min-w-0">
       {parts.map((part, i) => (
-        <p key={i} className={`truncate font-display uppercase font-bold tracking-tight ${tone}`} style={{ fontSize: size.pair, lineHeight: 1.05 }}>
+        <p key={i} className={`truncate font-display uppercase font-bold tracking-tight ${tone}`} style={{ fontSize: SIZE.pair, lineHeight: 1.05 }}>
           {part}
         </p>
       ))}
@@ -102,32 +100,32 @@ function SideName({ match, slot, tone, size }: { match: MatchDTO; slot: 1 | 2; t
 }
 
 /** One row of the card: who, whether they are serving, and their side of the score. */
+/** Every column is the same width on both rows and on the line of words above them. */
+const columnEms = (c: ScoreColumn) => (c.kind === "points" ? 1.9 : c.kind === "past" ? 1.05 : 1.35);
+
 function SideRow({
   match,
   slot,
   leading,
   live,
   race,
-  showSets,
-  size,
+  columns,
 }: {
   match: MatchDTO;
   slot: 1 | 2;
   leading: boolean;
   live: boolean;
   race: boolean;
-  showSets: boolean;
-  size: ReturnType<typeof sizes>;
+  columns: ScoreColumn[];
 }) {
   const i = slot - 1;
   const st = match.state;
   const finished = match.status === "completed";
   const player = slot === 1 ? match.player1 : match.player2;
   const won = finished && !!match.winnerId && player?.id === match.winnerId;
-  const started = st.totalPoints > 0;
   const serve = serveInfo(st);
   const serving = live && !finished && serve?.slot === slot;
-  const tone = won || (live && leading) ? "text-gold" : finished ? "text-white/45" : "text-white";
+  const tone = won || (live && leading) ? "text-gold" : finished ? "text-white/70" : "text-white";
 
   let cells: React.ReactNode;
   if (race) {
@@ -142,80 +140,68 @@ function SideRow({
           initial={{ scale: 0.6, opacity: 0.3 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: "spring", bounce: 0.5, duration: 0.45 }}
-          className={`v3-digits font-display font-bold ${won || (live && leading) ? "text-gold" : finished ? "text-white/45" : "text-white/90"}`}
-          style={{ fontSize: size.race, lineHeight: 0.9 }}
+          className={`v3-digits font-display font-bold ${won || (live && leading) ? "text-gold" : finished ? "text-white/70" : "text-white/90"}`}
+          style={{ fontSize: SIZE.race, lineHeight: 0.9 }}
         >
           {value}
         </motion.span>
         {!finished && (
-          <span className="h-[0.5vh] rounded-full bg-white/[0.08] overflow-hidden mt-[0.4vh]" style={{ width: "4.5em", fontSize: size.small }}>
+          <span className="h-[0.5vh] rounded-full bg-white/[0.08] overflow-hidden mt-[0.4vh]" style={{ width: "4.5em", fontSize: SIZE.small }}>
             <span className={`block h-full rounded-full transition-[width] duration-700 ${leading ? "bg-gold" : "bg-white/30"}`} style={{ width: `${Math.min(100, (pts / target) * 100)}%` }} />
           </span>
         )}
       </div>
     );
   } else {
-    const points = live && started && !finished && st.currentGame ? st.currentGame.display[i] : null;
     cells = (
-      <div className="flex items-center shrink-0" style={{ gap: "0.35em", fontSize: size.digit }}>
-        {showSets && (
-          <span
-            className={`v3-digits font-display font-bold text-center rounded-[0.22em] border ${won ? "border-gold/50 bg-gold/15 text-gold" : "border-white/12 bg-white/[0.05] text-white/85"}`}
-            style={{ fontSize: "0.72em", lineHeight: 1, padding: "0.18em 0.32em", minWidth: "1.55em" }}
-          >
-            {st.setsWon[i]}
-          </span>
-        )}
-        {st.completedSets.map((s, idx) => (
-          <span
-            key={`s${idx}`}
-            className={`v3-digits font-display font-bold text-center ${won ? "text-gold" : finished ? "text-white/45" : "text-white/40"}`}
-            style={{ lineHeight: 1, minWidth: "1.15em" }}
-          >
-            {s.games[i]}
-            {s.tiebreak && (
-              <sup className="text-white/35 font-normal" style={{ fontSize: "0.4em", marginLeft: "0.1em" }}>
-                {s.tiebreak[i]}
-              </sup>
+      <div className="flex items-center shrink-0" style={{ fontSize: SIZE.digit }}>
+        {columns.map((c) => (
+          <span key={c.key} className="flex items-center justify-center" style={{ width: `${columnEms(c)}em` }}>
+            {c.kind === "points" ? (
+              <motion.span
+                key={`pt-${slot}-${c.values[i]}-${st.totalPoints}`}
+                initial={{ scale: 0.6, opacity: 0.3 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: "spring", bounce: 0.55, duration: 0.4 }}
+                className="v3-digits font-display font-bold text-pine-deep bg-gold rounded-[0.2em] text-center"
+                style={{ fontSize: "0.92em", lineHeight: 1, padding: "0.08em 0.16em", minWidth: "1.5em" }}
+              >
+                {c.values[i]}
+              </motion.span>
+            ) : (
+              <span
+                className={`v3-digits font-display font-bold text-center ${won ? "text-gold" : finished ? "text-white/80" : "text-white"}`}
+                style={{ fontSize: c.kind === "past" ? "0.8em" : "1em", lineHeight: 1 }}
+              >
+                {c.values[i]}
+                {c.small && (
+                  <sup className="text-white/75 font-normal" style={{ fontSize: "0.4em", marginLeft: "0.1em" }}>
+                    {c.small[i]}
+                  </sup>
+                )}
+              </span>
             )}
           </span>
         ))}
-        {st.currentSet && !finished && (
-          <span className={`v3-digits font-display font-bold text-center ${live ? "text-white" : "text-white/70"}`} style={{ lineHeight: 1, minWidth: "1.15em" }}>
-            {st.currentSet.games[i]}
-          </span>
-        )}
-        {points !== null && (
-          <motion.span
-            key={`pt-${slot}-${points}-${st.totalPoints}`}
-            initial={{ scale: 0.6, opacity: 0.3 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: "spring", bounce: 0.55, duration: 0.4 }}
-            className="v3-digits font-display font-bold text-pine-deep bg-gold rounded-[0.22em] text-center"
-            style={{ fontSize: "0.86em", lineHeight: 1, padding: "0.12em 0.22em", minWidth: "1.55em", marginLeft: "0.2em" }}
-          >
-            {points}
-          </motion.span>
-        )}
       </div>
     );
   }
 
   return (
-    <div className="relative flex items-center gap-[0.8vw] min-w-0 py-[0.5vh]">
-      <span className="shrink-0 flex items-center justify-center" style={{ width: "1.2em", fontSize: size.label }}>
-        {serving ? <Ball size={22} spin /> : won ? <span className="text-gold" style={{ fontSize: "1.1em" }}>✓</span> : null}
+    <div className="relative flex items-center gap-[1.5cqw] min-w-0 flex-1 min-h-0">
+      <span className="shrink-0 flex items-center justify-center" style={{ width: "1.2em", fontSize: SIZE.serve }}>
+        {serving ? <Ball size={26} spin /> : won ? <span className="text-gold" style={{ fontSize: "1.1em" }}>✓</span> : null}
       </span>
-      <SideName match={match} slot={slot} tone={tone} size={size} />
+      <SideName match={match} slot={slot} tone={tone} />
       {cells}
     </div>
   );
 }
 
 /** What the corner of the card says about the court. */
-function Status({ card, size }: { card: CourtCard; size: ReturnType<typeof sizes> }) {
+function Status({ card }: { card: CourtCard }) {
   const base = "shrink-0 flex items-center gap-[0.5em] rounded-full border font-display font-bold uppercase tracking-[0.18em] px-[0.9em] py-[0.35em]";
-  const style = { fontSize: size.pill, lineHeight: 1 };
+  const style = { fontSize: SIZE.pill, lineHeight: 1 };
   if (card.onAir && card.match?.status !== "completed") {
     return (
       <span className={`${base} border-live/60 bg-live/15 text-live`} style={style}>
@@ -239,7 +225,7 @@ function Status({ card, size }: { card: CourtCard; size: ReturnType<typeof sizes
   }
   if (card.match) {
     return (
-      <span className={`${base} border-white/15 bg-white/[0.04] text-white/55`} style={style}>
+      <span className={`${base} border-white/15 bg-white/[0.04] text-white/80`} style={style}>
         Next on
       </span>
     );
@@ -247,13 +233,14 @@ function Status({ card, size }: { card: CourtCard; size: ReturnType<typeof sizes
   return null;
 }
 
-/** One court's column. Sized off the number of courts so 2 or 6 both fill the wall. */
-function BoardCourt({ card, columns, bestOfSets }: { card: CourtCard; columns: number; bestOfSets: number }) {
+/** One court's column. They share the width evenly, so 2 or 6 both fill the wall. */
+function BoardCourt({ card }: { card: CourtCard }) {
   const { match } = card;
   const style = match ? BRACKET_STYLE[match.bracket] : null;
-  const size = sizes(columns);
   const live = card.onAir && match?.status !== "completed";
   const race = !!match && isPointsRace(match.state.config.tiebreakMode);
+
+  const cols = match && !race ? nowColumns(match) : [];
 
   // Who is ahead, so the card can lean towards them the way the court TV does.
   let lead1 = false;
@@ -281,49 +268,67 @@ function BoardCourt({ card, columns, bestOfSets }: { card: CourtCard; columns: n
 
       <div className="relative shrink-0 flex items-center justify-between gap-[0.8vw] px-[1.2vw] pt-[1.6vh] pb-[1vh]">
         <div className="min-w-0 flex items-baseline gap-[0.8vw]">
-          <span className="font-display uppercase font-bold tracking-[0.06em] text-white shrink-0" style={{ fontSize: size.label, lineHeight: 1 }}>
+          <span className="font-display uppercase font-bold tracking-[0.06em] text-white shrink-0" style={{ fontSize: SIZE.label, lineHeight: 1 }}>
             {card.label}
           </span>
           {match && style && (
-            <span className={`font-display uppercase tracking-[0.22em] truncate ${style.text}`} style={{ fontSize: size.small }}>
+            <span className={`font-display uppercase tracking-[0.22em] truncate ${style.text}`} style={{ fontSize: SIZE.small }}>
               {match.roundName}
             </span>
           )}
         </div>
-        <Status card={card} size={size} />
+        <Status card={card} />
       </div>
 
-      <div className="relative flex-1 min-h-0 flex flex-col justify-center px-[1.2vw]">
+      <div className="relative flex-1 min-h-0 mx-[1.2vw] [container-type:size]">
+        <div className="h-full flex flex-col justify-center">
         {match ? (
           <>
-            <SideRow match={match} slot={1} leading={lead1} live={live} race={race} showSets={bestOfSets > 1 && !race} size={size} />
-            <div className="h-px bg-white/[0.08] my-[0.3vh]" />
-            <SideRow match={match} slot={2} leading={lead2} live={live} race={race} showSets={bestOfSets > 1 && !race} size={size} />
+            {cols.length > 0 && (
+              // The words over the numbers. Each is as wide as its column,
+              // which is measured in the digits' own size.
+              <div className="flex justify-end" style={{ fontSize: SIZE.digit, lineHeight: 0 }}>
+                {cols.map((c) => (
+                  <span key={c.key} className="flex justify-center" style={{ width: `${columnEms(c)}em` }}>
+                    <span
+                      className={`font-display uppercase font-semibold whitespace-nowrap ${c.kind === "points" ? "text-gold" : "text-white/85"}`}
+                      style={{ fontSize: SIZE.column, lineHeight: 1.1 }}
+                    >
+                      {c.label}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
+            <SideRow match={match} slot={1} leading={lead1} live={live} race={race} columns={cols} />
+            <div className="h-px bg-white/[0.12]" />
+            <SideRow match={match} slot={2} leading={lead2} live={live} race={race} columns={cols} />
           </>
         ) : (
           <div className="flex flex-col items-center gap-[0.8vh] text-center">
-            <p className="font-display uppercase tracking-[0.2em] text-white/30" style={{ fontSize: size.label }}>
+            <p className="font-display uppercase tracking-[0.2em] text-white/65" style={{ fontSize: SIZE.label }}>
               {card.screen === "final" || card.screen === "waiting" ? "Play complete" : "Court free"}
             </p>
           </div>
         )}
+        </div>
       </div>
 
       <div className="relative shrink-0 px-[1.2vw] py-[1vh] border-t border-white/[0.07] flex items-center justify-between gap-[0.8vw] bg-black/20">
-        <p className="min-w-0 truncate" style={{ fontSize: size.small }}>
+        <p className="min-w-0 truncate" style={{ fontSize: SIZE.small }}>
           {card.upcoming ? (
             <>
-              <span className="font-display uppercase tracking-[0.2em] text-gold/60 mr-[0.6em]">Next</span>
-              <span className="text-white/55">
-                {card.upcoming.player1?.name ?? "TBD"} <span className="text-white/25">v</span> {card.upcoming.player2?.name ?? "TBD"}
+              <span className="font-display uppercase tracking-[0.2em] text-gold/85 mr-[0.6em]">Next</span>
+              <span className="text-white/80">
+                {card.upcoming.player1?.name ?? "TBD"} <span className="text-white/55">v</span> {card.upcoming.player2?.name ?? "TBD"}
               </span>
             </>
           ) : (
-            <span className="text-white/25">&nbsp;</span>
+            <span className="text-white/55">&nbsp;</span>
           )}
         </p>
         {card.elapsedMs !== null && (
-          <span className="shrink-0 font-display tabular-nums text-white/50" style={{ fontSize: size.small }}>
+          <span className="shrink-0 font-display tabular-nums text-white/80" style={{ fontSize: SIZE.small }}>
             {formatDuration(card.elapsedMs)}
           </span>
         )}
@@ -339,7 +344,7 @@ function Clock({ now }: { now: number | null }) {
   return (
     <p className="font-display tabular-nums text-white/70" style={{ fontSize: "clamp(1rem, 2.2vw, 2.4rem)", lineHeight: 1 }}>
       {String(d.getHours()).padStart(2, "0")}
-      <span className="text-white/30 animate-pulse">:</span>
+      <span className="text-white/65 animate-pulse">:</span>
       {String(d.getMinutes()).padStart(2, "0")}
     </p>
   );
@@ -368,11 +373,14 @@ function Board() {
   // half done all night and jump to full at the end.
   const evening = venue.progress.scheduled ?? venue.progress.total;
   const pct = evening ? Math.round((venue.progress.completed / evening) * 100) : 0;
-  const columns = Math.max(1, venue.courts.length);
   const liveCount = venue.courts.filter((c) => c.onAir && c.match?.status !== "completed").length;
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-court-bg relative">
+    <>
+    <div className="hidden phone:block">
+      <PhoneBoard snapshot={snapshot} venue={venue} />
+    </div>
+    <div className="h-screen w-screen overflow-hidden flex phone:hidden flex-col bg-court-bg relative">
       <div className="absolute inset-0 v3-stage-light pointer-events-none" />
 
       <header className="relative shrink-0 flex items-center justify-between gap-[2vw] px-[2.5vw] py-[1.6vh] border-b border-white/10 bg-gradient-to-r from-white/[0.03] to-transparent">
@@ -380,7 +388,7 @@ function Board() {
           <ClubLogo size={46} />
           <div className="w-px h-[5vh] bg-white/10 shrink-0" />
           <div className="min-w-0">
-            <p className="font-display uppercase tracking-[0.35em] text-gold/70 flex items-center gap-[0.6em]" style={{ fontSize: "clamp(0.5rem, 0.85vw, 0.9rem)" }}>
+            <p className="font-display uppercase tracking-[0.35em] text-gold/85 flex items-center gap-[0.6em]" style={{ fontSize: "clamp(0.75rem, 1.32vw, 1.4rem)" }}>
               {liveCount > 0 ? (
                 <>
                   <span className="w-[0.6em] h-[0.6em] rounded-full bg-live animate-pulse" />
@@ -401,9 +409,9 @@ function Board() {
             <div className="text-right">
               <p className="font-display tabular-nums text-gold" style={{ fontSize: "clamp(0.9rem, 2vw, 2.2rem)", lineHeight: 1 }}>
                 {venue.progress.completed}
-                <span className="text-white/30">/{evening}</span>
+                <span className="text-white/65">/{evening}</span>
               </p>
-              <p className="font-display uppercase tracking-[0.25em] text-white/35" style={{ fontSize: "clamp(0.45rem, 0.75vw, 0.8rem)" }}>
+              <p className="font-display uppercase tracking-[0.25em] text-white/65" style={{ fontSize: "clamp(0.75rem, 1.16vw, 1.24rem)" }}>
                 matches played
               </p>
             </div>
@@ -414,7 +422,7 @@ function Board() {
           <div className="w-px h-[5vh] bg-white/10" />
           <Clock now={now} />
           <div className="w-px h-[5vh] bg-white/10" />
-          <PlayerQr size={54} />
+          <PlayerQr />
         </div>
       </header>
 
@@ -440,7 +448,7 @@ function Board() {
               <span className="font-display uppercase font-bold truncate min-w-0 text-white" style={{ fontSize: "clamp(0.9rem, min(2.1vw, 4vh), 2.5rem)", lineHeight: 1.1 }}>
                 {call.names.join(" · ")}
               </span>
-              <span className="ml-auto shrink-0 font-display uppercase tracking-[0.15em] tabular-nums text-gold/80" style={{ fontSize: "clamp(0.55rem, 1.05vw, 1.15rem)" }}>
+              <span className="ml-auto shrink-0 font-display uppercase tracking-[0.15em] tabular-nums text-gold" style={{ fontSize: "clamp(0.75rem, 1.42vw, 1.55rem)" }}>
                 waiting {formatDuration(call.waitingMs)}
               </span>
             </div>
@@ -450,10 +458,10 @@ function Board() {
 
       <main className="relative flex-1 min-h-0 flex gap-[1.4vw] px-[2.5vw] pt-[1.8vh] pb-[1.4vh]">
         {venue.courts.map((card) => (
-          <BoardCourt key={card.courtId} card={card} columns={columns} bestOfSets={snapshot.tournament.bestOfSets} />
+          <BoardCourt key={card.courtId} card={card} />
         ))}
         {venue.courts.length === 0 && (
-          <p className="m-auto text-white/35 font-display uppercase">No courts configured</p>
+          <p className="m-auto text-white/65 font-display uppercase">No courts configured</p>
         )}
       </main>
 
@@ -473,6 +481,7 @@ function Board() {
         />
       </section>
     </div>
+    </>
   );
 }
 

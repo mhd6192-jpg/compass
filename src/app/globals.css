@@ -125,3 +125,26 @@ body {
 .clear-notch {
   padding-top: calc(0.75rem + max(env(safe-area-inset-top), 0px));
 }
+
+/*
+ * A pinned header's background, to both edges of the glass.
+ *
+ * The header sits inside a page that is narrower than a phone held sideways, so
+ * a plain background stopped short and left the scrolling page showing down
+ * either side of it. Painted as a border image because that is drawn outside
+ * the box without making the page any wider. The first colour is its bottom
+ * line, the second is `court.bg`.
+ */
+.bleed {
+  border-image: linear-gradient(to top, #1d3325 1px, #040906 1px) fill 0 / 0 / 1rem 100vw 0;
+}
+
+/*
+ * Left and right clear of the notch, which on a phone held sideways is at the
+ * side of the screen rather than the top. Sets the padding outright, so it
+ * must not share an element with a Tailwind `px-*`.
+ */
+.clear-sides {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}

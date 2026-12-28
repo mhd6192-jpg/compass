@@ -96,7 +96,7 @@ function DisplayContent() {
           <ClubLogo size={44} />
           <div className="h-9 w-px bg-white/10 hidden sm:block" />
           <div className="hidden sm:block">
-            <p className="font-display uppercase tracking-[0.35em] text-gold/80 text-[10px]">Live Event</p>
+            <p className="font-display uppercase tracking-[0.35em] text-gold text-xs">Live Event</p>
             <h1 className="font-display text-xl sm:text-2xl font-bold uppercase tracking-wide">Compass Draw</h1>
           </div>
         </div>

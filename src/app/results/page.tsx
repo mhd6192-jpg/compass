@@ -28,7 +28,7 @@ function ResultsContent() {
     <div className="min-h-screen bg-white text-slate-900">
       <div className="max-w-2xl mx-auto px-6 py-10 print:py-4">
         <div className="no-print flex items-center justify-between mb-8">
-          <Link href="/" className="text-slate-400 text-sm underline underline-offset-4">
+          <Link href="/" className="text-slate-500 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
             Back home
           </Link>
           <button

@@ -5,7 +5,8 @@ import Link from "next/link";
 import ConnectionGate from "@/components/shared/ConnectionGate";
 import BracketBadge from "@/components/shared/BracketBadge";
 import ClubLogo from "@/components/shared/ClubLogo";
-import { BracketCode, MatchDTO } from "@/lib/types";
+import RoundsPage from "@/components/shared/RoundsPage";
+import { BracketCode, MatchDTO, isRotatingPartners } from "@/lib/types";
 import { BRACKET_STYLE } from "@/lib/bracketStyle";
 import { formatMatchScoreLine } from "@/lib/scoring/format";
 import { useCompassStore } from "@/store/useCompassStore";
@@ -46,13 +47,13 @@ function MatchLine({ match }: { match: MatchDTO }) {
       </div>
       <div className="text-right shrink-0">
         {scoreLine ? (
-          <p className="text-xs text-white/50 font-mono">{scoreLine}</p>
+          <p className="font-display text-lg text-white tabular-nums">{scoreLine}</p>
         ) : match.status === "in_progress" ? (
           <p className="text-xs text-live font-bold uppercase">Live</p>
         ) : match.courtId ? (
-          <p className="text-xs text-white/30">Court {match.courtId}</p>
+          <p className="text-xs text-white/65">Court {match.courtId}</p>
         ) : (
-          <p className="text-xs text-white/20">—</p>
+          <p className="text-xs text-white/55">—</p>
         )}
       </div>
     </div>
@@ -75,7 +76,7 @@ function BracketSection({ bracket, matches }: { bracket: BracketCode; matches: M
       <h2 className={`font-display uppercase font-bold text-lg mb-3 ${style.text}`}>{FRIENDLY_LABELS[bracket]}</h2>
       {rounds.map(([round, ms]) => (
         <div key={round} className="mb-3 last:mb-0">
-          <p className="text-white/40 text-[10px] uppercase tracking-widest mb-1">
+          <p className="text-white/70 text-xs uppercase tracking-widest mb-1">
             {["NE", "SE", "NW", "SW"].includes(bracket) ? "Playoff Match" : ms[0].roundName}
           </p>
           {ms
@@ -100,12 +101,12 @@ function RoundRobinContent({ snapshot }: { snapshot: NonNullable<ReturnType<type
 
   return (
     <main className="min-h-screen p-4 max-w-lg mx-auto pb-16">
-      <header className="text-center mb-4 sticky top-0 bg-court-bg/95 backdrop-blur pb-3 clear-notch -mx-4 px-4 z-10">
+      <header className="text-center mb-4 sticky top-0 bleed pb-3 clear-notch z-10">
         <div className="flex justify-center mb-2">
           <ClubLogo size={36} />
         </div>
         <h1 className="font-display text-xl uppercase font-bold mb-2">Live Group &amp; Results</h1>
-        <p className="text-white/40 text-xs">
+        <p className="text-white/70 text-xs">
           {snapshot.progress.completed} of {snapshot.progress.total} matches complete
         </p>
       </header>
@@ -114,7 +115,7 @@ function RoundRobinContent({ snapshot }: { snapshot: NonNullable<ReturnType<type
         <h2 className="font-display uppercase font-bold text-lg mb-3 text-gold">Standings</h2>
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-white/40 text-left uppercase text-xs">
+            <tr className="text-white/70 text-left uppercase text-xs">
               <th className="pb-2 pr-2">#</th>
               <th className="pb-2">Team</th>
               <th className="pb-2 px-1.5 text-center">Wins</th>
@@ -125,10 +126,10 @@ function RoundRobinContent({ snapshot }: { snapshot: NonNullable<ReturnType<type
           <tbody>
             {standings.map((r, i) => (
               <tr key={r.name} className="border-t border-white/5">
-                <td className="py-1.5 pr-2 text-white/40 font-mono">{i + 1}</td>
+                <td className="py-1.5 pr-2 text-white/70 font-mono">{i + 1}</td>
                 <td className="py-1.5 truncate">{r.name}</td>
                 <td className="py-1.5 px-1.5 text-center text-gold font-bold">{r.won}</td>
-                <td className="py-1.5 px-1.5 text-center text-white/50">{r.lost}</td>
+                <td className="py-1.5 px-1.5 text-center text-white/80">{r.lost}</td>
                 <td className="py-1.5 px-1.5 text-center tabular-nums">{r.pointsFor}</td>
               </tr>
             ))}
@@ -148,18 +149,18 @@ function RoundRobinContent({ snapshot }: { snapshot: NonNullable<ReturnType<type
             settles it. */}
         {decider && (
           <>
-            <p className="font-display uppercase text-xs tracking-[0.25em] text-gold/70 mt-4 mb-1">{decider.roundName}</p>
+            <p className="font-display uppercase text-xs tracking-[0.25em] text-gold/85 mt-4 mb-1">{decider.roundName}</p>
             <MatchLine key={decider.id} match={decider} />
           </>
         )}
       </section>
 
       <div className="text-center mt-6 flex items-center justify-center gap-3 flex-wrap">
-        <Link href="/" className="text-white/30 text-xs underline underline-offset-4">
+        <Link href="/" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Back home
         </Link>
-        <span className="text-white/15 text-xs">·</span>
-        <Link href="/results" className="text-white/30 text-xs underline underline-offset-4">
+        <span className="text-white/55 text-xs">·</span>
+        <Link href="/results" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Printable results
         </Link>
       </div>
@@ -174,12 +175,12 @@ function TwoGroupContent({ snapshot }: { snapshot: NonNullable<ReturnType<typeof
 
   return (
     <main className="min-h-screen p-4 max-w-lg mx-auto pb-16">
-      <header className="text-center mb-4 sticky top-0 bg-court-bg/95 backdrop-blur pb-3 clear-notch -mx-4 px-4 z-10">
+      <header className="text-center mb-4 sticky top-0 bleed pb-3 clear-notch z-10">
         <div className="flex justify-center mb-2">
           <ClubLogo size={36} />
         </div>
         <h1 className="font-display text-xl uppercase font-bold mb-2">Live Groups &amp; Knockout</h1>
-        <p className="text-white/40 text-xs">
+        <p className="text-white/70 text-xs">
           {snapshot.progress.completed} of {snapshot.progress.total} matches complete
         </p>
       </header>
@@ -193,7 +194,7 @@ function TwoGroupContent({ snapshot }: { snapshot: NonNullable<ReturnType<typeof
             <h2 className={`font-display uppercase font-bold text-lg mb-3 ${style.text}`}>{FRIENDLY_LABELS[bracket]}</h2>
             <table className="w-full text-sm mb-3">
               <thead>
-                <tr className="text-white/40 text-left uppercase text-xs">
+                <tr className="text-white/70 text-left uppercase text-xs">
                   <th className="pb-2 pr-2">#</th>
                   <th className="pb-2">Team</th>
                   <th className="pb-2 px-1.5 text-center">Wins</th>
@@ -213,7 +214,7 @@ function TwoGroupContent({ snapshot }: { snapshot: NonNullable<ReturnType<typeof
                 ))}
               </tbody>
             </table>
-            <p className="text-white/30 text-[10px] uppercase tracking-widest mb-1">Group matches</p>
+            <p className="text-white/65 text-xs uppercase tracking-widest mb-1">Group matches</p>
             {groupMatches
               .sort((a, b) => a.posIndex - b.posIndex)
               .map((m) => (
@@ -225,21 +226,21 @@ function TwoGroupContent({ snapshot }: { snapshot: NonNullable<ReturnType<typeof
 
       <section className="rounded-2xl border border-gold/40 bg-gold/5 p-4 mb-4">
         <h2 className="font-display uppercase font-bold text-lg mb-1 text-gold">Knockout</h2>
-        <p className="text-white/30 text-[10px] uppercase tracking-widest mb-1">Top two of each group · A1 v B2, B1 v A2</p>
+        <p className="text-white/65 text-xs uppercase tracking-widest mb-1">Top two of each group · A1 v B2, B1 v A2</p>
         {knockout.map((m) => (
           <div key={m.id}>
-            <p className="text-white/40 text-[10px] uppercase tracking-widest mt-2">{m.roundName}</p>
+            <p className="text-white/70 text-xs uppercase tracking-widest mt-2">{m.roundName}</p>
             <MatchLine match={m} />
           </div>
         ))}
       </section>
 
       <div className="text-center mt-6 flex items-center justify-center gap-3 flex-wrap">
-        <Link href="/" className="text-white/30 text-xs underline underline-offset-4">
+        <Link href="/" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Back home
         </Link>
-        <span className="text-white/15 text-xs">·</span>
-        <Link href="/results" className="text-white/30 text-xs underline underline-offset-4">
+        <span className="text-white/55 text-xs">·</span>
+        <Link href="/results" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Printable results
         </Link>
       </div>
@@ -254,9 +255,13 @@ function BracketContent() {
   if (snapshot.tournament.status === "setup") {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 text-center">
-        <p className="text-white/50">Tournament hasn&apos;t started yet.</p>
+        <p className="text-white/80">Tournament hasn&apos;t started yet.</p>
       </div>
     );
+  }
+
+  if (isRotatingPartners(snapshot.tournament.format)) {
+    return <RoundsPage matches={snapshot.matches} tournament={snapshot.tournament} progress={snapshot.progress} />;
   }
 
   if (snapshot.tournament.format === "two-group") {
@@ -271,12 +276,12 @@ function BracketContent() {
 
   return (
     <main className="min-h-screen p-4 max-w-lg mx-auto pb-16">
-      <header className="text-center mb-4 sticky top-0 bg-court-bg/95 backdrop-blur pb-3 clear-notch -mx-4 px-4 z-10">
+      <header className="text-center mb-4 sticky top-0 bleed pb-3 clear-notch z-10">
         <div className="flex justify-center mb-2">
           <ClubLogo size={36} />
         </div>
         <h1 className="font-display text-xl uppercase font-bold mb-2">Live Bracket &amp; Results</h1>
-        <p className="text-white/40 text-xs">
+        <p className="text-white/70 text-xs">
           {snapshot.progress.completed} of {snapshot.progress.total} matches complete
         </p>
       </header>
@@ -284,8 +289,8 @@ function BracketContent() {
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar mb-4 pb-1">
         <button
           onClick={() => setFilter("ALL")}
-          className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-display uppercase border ${
-            filter === "ALL" ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/50"
+          className={`shrink-0 rounded-full px-4 min-h-[2.75rem] text-sm font-display uppercase border ${
+            filter === "ALL" ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/80"
           }`}
         >
           All
@@ -294,8 +299,8 @@ function BracketContent() {
           <button
             key={b}
             onClick={() => setFilter(b)}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-display uppercase border ${
-              filter === b ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/50"
+            className={`shrink-0 rounded-full px-4 min-h-[2.75rem] text-sm font-display uppercase border ${
+              filter === b ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/80"
             }`}
           >
             {FRIENDLY_LABELS[b]}
@@ -308,15 +313,15 @@ function BracketContent() {
       ))}
 
       <div className="text-center mt-6 flex items-center justify-center gap-3 flex-wrap">
-        <Link href="/" className="text-white/30 text-xs underline underline-offset-4">
+        <Link href="/" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Back home
         </Link>
-        <span className="text-white/15 text-xs">·</span>
-        <Link href="/draw" className="text-white/30 text-xs underline underline-offset-4">
+        <span className="text-white/55 text-xs">·</span>
+        <Link href="/draw" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Full draw sheet
         </Link>
-        <span className="text-white/15 text-xs">·</span>
-        <Link href="/results" className="text-white/30 text-xs underline underline-offset-4">
+        <span className="text-white/55 text-xs">·</span>
+        <Link href="/results" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           Printable results
         </Link>
       </div>

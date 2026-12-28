@@ -52,7 +52,7 @@ export default function CelebrationOverlay({ celebration }: { celebration: Celeb
         {isChampion && (
           <div className="flex items-center justify-center gap-2 mb-3 opacity-90">
             <ClubMark size={22} />
-            <span className="font-display uppercase tracking-[0.3em] text-white/50 text-[10px]">Alhayat Compass Draw</span>
+            <span className="font-display uppercase tracking-[0.3em] text-white/80 text-xs">Alhayat Compass Draw</span>
           </div>
         )}
 
@@ -67,7 +67,7 @@ export default function CelebrationOverlay({ celebration }: { celebration: Celeb
 
         <p
           className={`font-display uppercase tracking-[0.3em] mb-2 ${
-            isChampion ? "text-gold text-lg sm:text-xl" : "text-white/50 text-sm"
+            isChampion ? "text-gold text-lg sm:text-xl" : "text-white/80 text-sm"
           }`}
         >
           {isChampion ? "Tournament Champion" : `${BRACKET_LABELS[celebration.bracket]} · ${celebration.roundName}`}
@@ -89,7 +89,7 @@ export default function CelebrationOverlay({ celebration }: { celebration: Celeb
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.45 }}
-            className="text-white/45 mt-3 text-sm sm:text-lg"
+            className="text-white/70 mt-3 text-sm sm:text-lg"
           >
             def. {celebration.loserName} · {celebration.scoreLine}
           </motion.p>

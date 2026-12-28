@@ -56,7 +56,7 @@ export default function IdleSpotlight({
   const slide = slides[Math.min(index, count - 1)];
 
   return (
-    <div className="rounded-2xl border border-court-line bg-court-panel px-[1.6vw] py-[1.8vh] flex flex-col overflow-hidden relative">
+    <div className="rounded-2xl border border-court-line bg-court-panel px-[1.6vw] py-[1.8vh] flex-1 min-w-0 flex flex-col overflow-hidden relative">
       <div
         key={slide.kind === "stat" ? slide.data.key : slide.kind}
         className="v3-fade-up flex-1 min-h-0 flex flex-col justify-center"
@@ -66,7 +66,7 @@ export default function IdleSpotlight({
               <p style={{ fontSize: "clamp(1.4rem, 3vw, 3rem)", lineHeight: 1 }}>{slide.data.icon}</p>
               <p
                 className="font-display uppercase tracking-[0.28em] text-gold mt-[1vh]"
-                style={{ fontSize: "clamp(0.5rem, 0.95vw, 1rem)" }}
+                style={{ fontSize: "clamp(0.75rem, 1.47vw, 1.55rem)" }}
               >
                 {slide.data.eyebrow}
               </p>
@@ -76,13 +76,13 @@ export default function IdleSpotlight({
               >
                 {slide.data.headline}
               </p>
-              <p className="text-white/45 mt-[0.8vh] break-words" style={{ fontSize: "clamp(0.6rem, 1.1vw, 1.15rem)" }}>
+              <p className="text-white/70 mt-[0.8vh] break-words" style={{ fontSize: "clamp(0.75rem, 1.49vw, 1.55rem)" }}>
                 {slide.data.detail}
               </p>
             </>
           )}
 
-          {slide.kind === "qr" && <PlayerQr size={96} />}
+          {slide.kind === "qr" && <PlayerQr size="min(15vw, 24vh)" stacked />}
 
           {slide.kind === "club" && (
             <div className="flex flex-col items-center text-center gap-[1.2vh]">
@@ -91,11 +91,11 @@ export default function IdleSpotlight({
               </span>
               <p
                 className="font-display uppercase tracking-[0.3em] text-white/70"
-                style={{ fontSize: "clamp(0.6rem, 1.15vw, 1.2rem)" }}
+                style={{ fontSize: "clamp(0.75rem, 1.55vw, 1.62rem)" }}
               >
                 Alhayat Tennis Center
               </p>
-              <p className="text-white/30" style={{ fontSize: "clamp(0.5rem, 0.9vw, 0.95rem)" }}>
+              <p className="text-white/65" style={{ fontSize: "clamp(0.75rem, 1.4vw, 1.47rem)" }}>
                 Thanks for playing today
               </p>
             </div>

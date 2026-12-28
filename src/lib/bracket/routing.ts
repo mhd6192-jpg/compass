@@ -4,8 +4,9 @@ import { ScoreInput, synthPoints } from "../scoring/synth";
 import { rebalanceCourts } from "./courts";
 import { ensureDecider, isDeciderRow, removeUnplayedDecider } from "./decider";
 import { ensureSemifinals, isGroupRow, retractSemifinals } from "./qualify";
+import { settleCourts } from "./lineup";
 import { closeLaterRotatingRounds, isRotatingRow, openNextRotatingRound } from "./rotatingRounds";
-import { AnimationTier } from "../types";
+import { AnimationTier, isDerivedRounds } from "../types";
 
 type Tx = Prisma.TransactionClient;
 
@@ -26,12 +27,20 @@ async function applyPlayerToMatch(tx: Tx, targetId: string, slot: 1 | 2, playerI
 }
 
 /** Reverses a single player-slot assignment made by propagation, used by undo. Only safe if the target match hasn't started. */
-async function retractPlayerFromMatch(tx: Tx, targetId: string, slot: 1 | 2) {
+async function retractPlayerFromMatch(tx: Tx, targetId: string, slot: 1 | 2, sent: string | null) {
   const field = slot === 1 ? "player1Id" : "player2Id";
   const target = await tx.match.findUniqueOrThrow({ where: { id: targetId } });
   const pointCount = await tx.pointEvent.count({ where: { matchId: targetId } });
   if (target.status === "completed" || pointCount > 0) {
     throw new Error("Cannot undo: the next match this player advanced to has already started.");
+  }
+  // The draw can be rearranged by hand, so the place this result filled may hold
+  // somebody else by now. Emptying it would knock out a player who has nothing
+  // to do with the match being undone.
+  if (sent && target[field] !== sent) {
+    throw new Error(
+      "Cannot undo: the next round has been rearranged since this result. Put its players back where they were first."
+    );
   }
   await tx.match.update({
     where: { id: targetId },
@@ -262,11 +271,11 @@ async function retractCompletion(tx: Tx, match: Prisma.MatchGetPayload<object>):
       }
       // Must retract propagation before we can safely reopen the match.
       if (match.feedWinnerMatchId && match.feedWinnerSlot) {
-        await retractPlayerFromMatch(tx, match.feedWinnerMatchId, match.feedWinnerSlot as 1 | 2);
+        await retractPlayerFromMatch(tx, match.feedWinnerMatchId, match.feedWinnerSlot as 1 | 2, match.winnerId);
         affected.push(match.feedWinnerMatchId);
       }
       if (match.feedLoserMatchId && match.feedLoserSlot) {
-        await retractPlayerFromMatch(tx, match.feedLoserMatchId, match.feedLoserSlot as 1 | 2);
+        await retractPlayerFromMatch(tx, match.feedLoserMatchId, match.feedLoserSlot as 1 | 2, match.loserId);
         affected.push(match.feedLoserMatchId);
       }
       // Restoring this match's court slot could collide with a match already
@@ -290,14 +299,75 @@ async function retractCompletion(tx: Tx, match: Prisma.MatchGetPayload<object>):
   return { affected, restoreCourtSlot };
 }
 
+/**
+ * Refuses to reopen a match whose players have moved on to another one.
+ *
+ * Reopening puts it back on its court, and nobody can be on two. A match that is
+ * only waiting for them steps aside (see `settleCourts`); one with points on it
+ * is really being played, so the answer is to finish that first.
+ *
+ * Asked last. If a later round has begun, finishing the other match would not
+ * help, and that is what the person needs to be told.
+ */
+async function guardStillFree(tx: Tx, match: Prisma.MatchGetPayload<object>): Promise<void> {
+  const people = [match.player1Id, match.player2Id, match.player1PartnerId, match.player2PartnerId].filter((x): x is string => !!x);
+  const busy = await tx.match.findFirst({
+    where: {
+      id: { not: match.id },
+      status: { not: "completed" },
+      courtSlot: "current",
+      points: { some: {} },
+      OR: [
+        { player1Id: { in: people } },
+        { player2Id: { in: people } },
+        { player1PartnerId: { in: people } },
+        { player2PartnerId: { in: people } },
+      ],
+    },
+    include: { player1: true, player2: true, player1Partner: true, player2Partner: true },
+  });
+  if (!busy) return;
+  const who = [busy.player1, busy.player2, busy.player1Partner, busy.player2Partner].find((p) => p && people.includes(p.id));
+  throw new Error(
+    `Cannot undo: ${who?.name ?? "one of the players"} is already playing on court ${busy.courtId}. If only the score is wrong, correct it in the results instead.`
+  );
+}
+
 export async function undoLastPoint(
   client: PrismaClient,
   matchId: string,
-  expectedLastSeq?: number
+  expectedLastSeq?: number,
+  /** Only take a result back. Asked twice, the second time finds nothing to do. */
+  reopen = false
 ): Promise<{ affectedMatchIds: string[]; removed: boolean }> {
   return client.$transaction(async (tx) => {
     const match = await tx.match.findUniqueOrThrow({ where: { id: matchId } });
+    if (reopen && match.status !== "completed") return { affectedMatchIds: [matchId], removed: true };
     const last = await tx.pointEvent.findFirst({ where: { matchId }, orderBy: { seq: "desc" } });
+
+    // A retirement ended the match, not a point. Taking it back gives the match
+    // back exactly as it stood — and a walkover pressed on the wrong side, which
+    // has no points at all, used to have no way back whatever.
+    if (match.status === "completed" && match.forcedEnd) {
+      const retracted = await retractCompletion(tx, match);
+      await guardStillFree(tx, match);
+      await tx.match.update({
+        where: { id: matchId },
+        data: {
+          status: last ? "in_progress" : match.courtId ? "scheduled" : "ready",
+          startedAt: last ? match.startedAt : null,
+          winnerId: null,
+          loserId: null,
+          completedAt: null,
+          forcedEnd: false,
+          forcedEndReason: null,
+          courtSlot: retracted.restoreCourtSlot,
+        },
+      });
+      const bumped = await settleCourts(tx, [matchId]);
+      const moved = await rebalanceCourts(tx);
+      return { affectedMatchIds: Array.from(new Set([matchId, ...retracted.affected, ...bumped, ...moved])), removed: true };
+    }
     if (!last) throw new Error("No points to undo");
 
     if (expectedLastSeq !== undefined && last.seq !== expectedLastSeq) {
@@ -310,6 +380,7 @@ export async function undoLastPoint(
 
     if (match.status === "completed") {
       const retracted = await retractCompletion(tx, match);
+      await guardStillFree(tx, match);
       affected = affected.concat(retracted.affected);
       const restoreCourtSlot = retracted.restoreCourtSlot;
 
@@ -331,6 +402,7 @@ export async function undoLastPoint(
           courtSlot: restoreCourtSlot,
         },
       });
+      affected = affected.concat(await settleCourts(tx, [matchId]));
     } else {
       await tx.pointEvent.delete({ where: { id: last.id } });
     }
@@ -410,18 +482,82 @@ export interface ManualScoreResult {
  * false leaves it in progress (used for "edit / correct the current score").
  *
  * Regenerates synthetic point events so everything downstream (display driver,
- * undo, DTO) stays consistent with the point-sourced model. Only works on a
- * match that hasn't been completed yet — to change a finished match, undo it first.
+ * undo, DTO) stays consistent with the point-sourced model. A finished match is
+ * left alone unless `correct` says that changing it is the point.
  */
+/**
+ * Puts a different score on a match that is already finished.
+ *
+ * This used to be an undo followed by a new score, which meant the match went
+ * back on court in between: refused once the next match there had started, and
+ * refused in an americano as soon as round two had, so a mistyped score noticed
+ * a minute late was there for good. Nobody has to play anything again, so
+ * nothing on any court needs to move.
+ *
+ * What does have to move is whatever was worked out from the old result and has
+ * not been played yet: who goes through, a play-off, the next ladder. If that is
+ * already under way the correction still goes in, except where it would change
+ * who won and the people now playing are only there because of it.
+ */
+async function correctResult(
+  tx: Tx,
+  match: Prisma.MatchGetPayload<object>,
+  slots: Array<1 | 2>,
+  winnerSlot: 1 | 2,
+  config: ScoringConfig
+): Promise<string[]> {
+  const winnerId = winnerSlot === 1 ? match.player1Id : match.player2Id;
+  const loserId = winnerSlot === 1 ? match.player2Id : match.player1Id;
+  const turned = winnerId !== match.winnerId;
+  if (!turned && !match.forcedEnd && (await loadPointSlots(tx, match.id)).join() === slots.join()) return []; // asked twice
+
+  const affected: string[] = [];
+  if (turned) {
+    if (match.feedWinnerMatchId && match.feedWinnerSlot) {
+      await retractPlayerFromMatch(tx, match.feedWinnerMatchId, match.feedWinnerSlot as 1 | 2, match.winnerId);
+    }
+    if (match.feedLoserMatchId && match.feedLoserSlot) {
+      await retractPlayerFromMatch(tx, match.feedLoserMatchId, match.feedLoserSlot as 1 | 2, match.loserId);
+    }
+  }
+  if (isGroupRow(match)) affected.push(...(await retractSemifinals(tx)));
+  if (match.bracket === "RR" && !isDeciderRow(match)) affected.push(...(await removeUnplayedDecider(tx)));
+
+  const cfg = await tx.tournamentConfig.findUnique({ where: { id: "default" } });
+  if (isRotatingRow(match) && isDerivedRounds(cfg?.format)) {
+    // A ladder and a queue follow who won. The mexicanos follow the points.
+    const byWinner = cfg?.format === "king-court" || cfg?.format === "winner-court";
+    const begun = await tx.match.count({
+      where: { bracket: "AM", round: { gt: match.round }, status: { in: ["completed", "in_progress"] } },
+    });
+    if (begun > 0 && byWinner && turned) {
+      throw new Error("Cannot change who won: the next round was drawn from that result and has already started.");
+    }
+    if (begun === 0 && (turned || !byWinner)) affected.push(...(await closeLaterRotatingRounds(tx, match.round)));
+  }
+
+  await tx.pointEvent.deleteMany({ where: { matchId: match.id } });
+  await tx.pointEvent.createMany({ data: slots.map((slot, i) => ({ matchId: match.id, seq: i + 1, slot })) });
+  await tx.match.update({ where: { id: match.id }, data: { winnerId, loserId, forcedEnd: false, forcedEndReason: null } });
+
+  if (turned) affected.push(...(await propagateResult(tx, match.id)));
+  const deciderId = await ensureDecider(tx, config);
+  affected.push(...(deciderId ? [deciderId] : []), ...(await ensureSemifinals(tx, config)), ...(await openNextRotatingRound(tx)));
+  affected.push(...(await rebalanceCourts(tx)));
+  return affected;
+}
+
 export async function applyManualScore(
   client: PrismaClient,
   matchId: string,
   input: ScoreInput,
-  finalize: boolean
+  finalize: boolean,
+  /** The match is finished and its score was wrong. */
+  correct = false
 ): Promise<ManualScoreResult> {
   return client.$transaction(async (tx) => {
     const match = await tx.match.findUniqueOrThrow({ where: { id: matchId } });
-    if (match.status === "completed") {
+    if (match.status === "completed" && !(correct && finalize)) {
       throw new Error("Match is already completed — undo it first to change the score");
     }
     if (!match.player1Id || !match.player2Id) throw new Error("Match is missing a player");
@@ -434,6 +570,11 @@ export async function applyManualScore(
     }
     if (!finalize && matchWinnerSlot !== null) {
       throw new Error("That score finishes the match — use Finish match instead of Save");
+    }
+
+    if (match.status === "completed" && matchWinnerSlot) {
+      const moved = await correctResult(tx, match, slots, matchWinnerSlot, config);
+      return { completed: true, championshipWon: false, affectedMatchIds: Array.from(new Set([matchId, ...moved])) };
     }
 
     // Swap in the synthetic point events.

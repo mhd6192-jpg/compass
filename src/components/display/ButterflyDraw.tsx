@@ -67,7 +67,7 @@ function FinalBlock({
       <BracketMatchNode match={match} size="sm" />
       {champ && (
         <div className="rounded-md border border-gold bg-gold/10 px-2 py-1 text-center">
-          <p className="text-[8px] uppercase tracking-widest text-gold/70 font-display">{championLabel}</p>
+          <p className="text-[8px] uppercase tracking-widest text-gold/85 font-display">{championLabel}</p>
           <p className="font-display font-bold uppercase text-gold text-xs whitespace-nowrap">🏆 {champ}</p>
         </div>
       )}

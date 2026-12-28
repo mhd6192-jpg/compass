@@ -19,7 +19,7 @@ import { resetV2State } from "../src/lib/v2/reset";
 import { mergeMembers, nameKeyOf, resolveMembers, seasonTable } from "../src/lib/members";
 import type { MatchDTO } from "../src/lib/types";
 
-const URL = "postgresql://postgres:postgres@127.0.0.1:5433/postgres?connection_limit=1";
+const URL = `postgresql://postgres:postgres@127.0.0.1:${process.env.DEV_DB_PORT || 5433}/postgres?connection_limit=1`;
 const prisma = new PrismaClient({ datasources: { db: { url: URL } } });
 
 let failures = 0;

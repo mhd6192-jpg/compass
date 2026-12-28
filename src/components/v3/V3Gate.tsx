@@ -24,7 +24,7 @@ export default function V3Gate({ children }: { children: React.ReactNode }) {
   if (!snapshot) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-court-bg">
-        <div className="flex flex-col items-center gap-4 text-white/60">
+        <div className="flex flex-col items-center gap-4 text-white/85">
           <div className="w-12 h-12 border-2 border-white/15 border-t-gold rounded-full animate-spin" />
           <p className="font-display tracking-[0.3em] uppercase text-sm">Connecting…</p>
         </div>
@@ -37,16 +37,15 @@ export default function V3Gate({ children }: { children: React.ReactNode }) {
       <div className="min-h-screen flex items-center justify-center p-8 text-center">
         <div className="max-w-xl flex flex-col items-center gap-5">
           <ClubLogo size={52} />
-          <h1 className="font-display uppercase text-2xl sm:text-3xl">Compass v3 is not set up on this database yet</h1>
-          <p className="text-white/60">
-            The v2 court screens store their state in two new tables. Create them once, then reload this page:
+          <h1 className="font-display uppercase text-2xl sm:text-3xl">The court screens are not set up on this database yet</h1>
+          <p className="text-white/85">
+            They keep what each TV is showing in two tables that do not exist here. Create them once, then reload this page:
           </p>
           <code className="rounded-xl border border-court-line bg-court-panel px-5 py-3 font-mono text-gold text-sm">
             npx prisma db push
           </code>
-          <p className="text-white/35 text-xs">
-            Nothing in the existing tournament is touched — the v1 display, scorer and control pages keep working either way.
-          </p>
+          <p className="text-white/80 text-sm">Nothing in the running event is touched.</p>
+          <a href="/" className="text-white/85 text-sm underline underline-offset-4 py-3">Home</a>
         </div>
       </div>
     );

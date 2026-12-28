@@ -4,7 +4,9 @@ import { resolveMembers } from "@/lib/members";
 import { checkPin } from "@/lib/rateLimit";
 import { broadcastSnapshot } from "@/lib/broadcast";
 import { addPlayer, refuseFieldChange, replacePlayer, withdrawPlayer } from "@/lib/bracket/field";
+import { LineupRefusal } from "@/lib/bracket/lineup";
 import { openNextRotatingRound } from "@/lib/bracket/rotatingRounds";
+import { followDeletedMatches } from "@/lib/v2/server";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +55,9 @@ export async function GET() {
       })),
     });
   } catch {
-    return NextResponse.json({ status: "setup", format: "compass", refusals: {}, players: [] });
+    // Not an empty list. "Nobody is playing" is a real answer, and the screens
+    // that ask this act on it.
+    return NextResponse.json({ error: "Could not read who is playing. Try again in a moment." }, { status: 503 });
   }
 }
 
@@ -84,7 +88,10 @@ export async function POST(req: Request) {
     const [memberId] = name ? await resolveMembers(prisma, [name]) : [null];
 
     const result = await prisma.$transaction(async (tx) => {
-      if (action === "replace") return replacePlayer(tx, String(body.playerId ?? ""), String(body.name ?? ""), memberId);
+      if (action === "replace") {
+        const scores = body.scores === "keep" || body.scores === "reset" ? body.scores : undefined;
+        return replacePlayer(tx, String(body.playerId ?? ""), String(body.name ?? ""), memberId, scores);
+      }
       if (action === "withdraw") return withdrawPlayer(tx, String(body.playerId ?? ""));
       if (action === "add") return addPlayer(tx, String(body.name ?? ""), memberId);
       throw new Error("Say whether somebody is joining, leaving, or taking another player's place.");
@@ -93,10 +100,12 @@ export async function POST(req: Request) {
     // A change made while every match happens to be finished would otherwise sit
     // there until the next point was scored, with no round on court to open it.
     await prisma.$transaction((tx) => openNextRotatingRound(tx));
+    await followDeletedMatches(prisma);
     await broadcastSnapshot();
 
     return NextResponse.json({ ok: true, ...result });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Could not change the field" }, { status: 400 });
+    const code = e instanceof LineupRefusal ? e.code : undefined;
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Could not change the field", code }, { status: 400 });
   }
 }

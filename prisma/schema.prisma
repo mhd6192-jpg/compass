@@ -50,6 +50,25 @@ model TournamentConfig {
   pin       String    @default("1234")
   startedAt DateTime?
   createdAt DateTime  @default(now())
+
+  /// The social in the club admin system this draw was set up from, when the
+  /// organiser picked one. Null for a draw typed in by hand, which stays the
+  /// ordinary case — the link is an offer, never a requirement.
+  socialEventId   String?
+  /// Its name as it read when the draw was seeded. Kept here rather than
+  /// fetched, so the screens can say which social this is without depending on
+  /// the admin system being reachable tonight.
+  socialEventName String?
+  /// Who the admin system said had registered for that social, as
+  /// `[{ name, memberId }]`, captured when the draw was loaded.
+  ///
+  /// Stored rather than re-fetched so that handing the results back names real
+  /// members even if the admin system is unreachable at the end of the night —
+  /// and so the mapping is the one that was true when the names were taken,
+  /// not whatever the registration list says a week later. Pair entrants are
+  /// matched a half at a time, which is why this is keyed by person and not by
+  /// entrant row.
+  socialEntrants  Json?
 }
 
 model Player {
@@ -309,9 +328,16 @@ model ArchivedTournament {
   endedAt   DateTime  @default(now())
   createdAt DateTime  @default(now())
 
+  /// Carried over from the draw, so the results can be handed back to the
+  /// social they belong to — and handed back AGAIN after a later save, since
+  /// this row id is what makes that update rather than duplicate.
+  socialEventId   String?
+  socialEventName String?
+
   memberResults MemberResult[]
 
   @@index([endedAt])
+  @@index([socialEventId])
 }
 
 /// Settings that belong to the installation rather than to any one tournament.
@@ -420,4 +446,59 @@ model MemberResult {
   @@unique([eventId, memberId])
   @@index([memberId])
   @@index([endedAt])
+}
+
+/// A social from the club's admin system, as last read.
+///
+/// These three tables are a copy, kept so the people who come to socials can be
+/// searched and added to a draw in one tap, months of them at once, without
+/// asking the admin system for every one of those nights each time. Nothing here
+/// is edited by hand and nothing is lost by emptying them: the next read fills
+/// them again.
+model SocialEvent {
+  /// The admin system's own id.
+  id              String   @id
+  name            String
+  startAt         DateTime
+  registeredCount Int      @default(0)
+
+  /// When its registration list was last read. Null until it has been.
+  entrantsReadAt DateTime?
+
+  attendances SocialAttendance[]
+
+  @@index([startAt])
+}
+
+/// Somebody who has registered for a social.
+model SocialPerson {
+  id String @id @default(cuid())
+
+  /// `m:<member id>` for a member, `g:<name>` for a guest. A member who changes
+  /// their name stays one person; a guest only has a name to go by.
+  key String @unique
+
+  name     String
+  nameKey  String
+  memberId String?
+  /// Coach-assigned level, where the admin system has one.
+  ntrp     Float?
+
+  /// The date of the social the name and level were taken from. Lists are read
+  /// newest first, so without it last year's spelling would replace today's.
+  asOf DateTime
+
+  attendances SocialAttendance[]
+
+  @@index([nameKey])
+}
+
+model SocialAttendance {
+  personId String
+  person   SocialPerson @relation(fields: [personId], references: [id], onDelete: Cascade)
+  eventId  String
+  event    SocialEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([personId, eventId])
+  @@index([eventId])
 }

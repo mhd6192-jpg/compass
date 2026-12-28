@@ -16,7 +16,7 @@ export default function SoundToggle() {
       aria-label={enabled ? "Mute sound effects" : "Enable sound effects"}
       title={enabled ? "Sound on" : "Sound off"}
       className={`shrink-0 rounded-full w-9 h-9 flex items-center justify-center border text-sm transition-colors ${
-        enabled ? "border-gold text-gold bg-gold/10" : "border-court-line text-white/30"
+        enabled ? "border-gold text-gold bg-gold/10" : "border-court-line text-white/65"
       }`}
     >
       {enabled ? "🔊" : "🔇"}

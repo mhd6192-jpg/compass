@@ -32,11 +32,13 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       return NextResponse.json({ error: "Enter at least one set score" }, { status: 400 });
     }
 
-    const result = await applyManualScore(prisma, params.id, { completedSets, currentSetGames }, finalize);
+    const correct = body.correct === true;
+    const result = await applyManualScore(prisma, params.id, { completedSets, currentSetGames }, finalize, correct);
     await broadcastSnapshot();
 
     const io = getIO();
-    if (result.completed) {
+    // A score put right afterwards is not a win to celebrate a second time.
+    if (result.completed && !correct) {
       io?.emit(EVENTS.MATCH_POINT, {
         matchId: params.id,
         tier: result.championshipWon ? "champion" : "match",

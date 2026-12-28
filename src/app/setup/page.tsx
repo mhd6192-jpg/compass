@@ -1,9 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import ClubLogo from "@/components/shared/ClubLogo";
+import OpeningDraw from "@/components/shared/OpeningDraw";
+import PeoplePicker from "@/components/social/PeoplePicker";
+import Sheet from "@/components/v3/Sheet";
+import { isPairEntry, toPairs, toPeople } from "@/lib/bracket/entrants";
+import { tradeEntries } from "@/lib/bracket/opening";
+import { useOrganiserStore, type ChosenSocial, type Handover } from "@/store/useOrganiserStore";
 import { arrangeDraw } from "@/lib/bracket/seedArrange";
 
 import {
@@ -16,8 +22,7 @@ import {
   type TiebreakMode,
   type TournamentFormat,
 } from "@/lib/types";
-import { MIN_TWO_GROUP_TEAMS, splitGroups, twoGroupMatchCount } from "@/lib/bracket/twoGroup";
-import { FORMAT_FAMILIES, courtsUsedBy, describeField, formatsInFamily, maxRoundsFor, validateField } from "@/lib/bracket/formats";
+import { FORMAT_FAMILIES, courtsUsedBy, describeField, formatSpec, formatsInFamily, maxRoundsFor, validateField } from "@/lib/bracket/formats";
 import { surplusCourtNote } from "@/lib/bracket/courtLoad";
 import { boxText, commitOnBlur, commitWhileTyping, parseSeedInput, sanitizeNumericText } from "@/lib/numericInput";
 
@@ -28,54 +33,38 @@ interface SavedRoster {
   format: string | null;
   updatedAt: string;
 }
+
 import {
   defaultRounds,
   generateAmericano,
-  matchesPerRound,
   scheduleQuality,
-  MAX_AMERICANO_PLAYERS,
   MAX_AMERICANO_ROUNDS,
   MIN_AMERICANO_PLAYERS,
 } from "@/lib/bracket/americano";
-import { pairByRank, MIN_MEXICANO_PLAYERS } from "@/lib/bracket/mexicano";
 import { nameKeyOf, orderByStrength } from "@/lib/members";
-import { courtCount, courtLevelName, isValidKingCourtField, openingLadder, MIN_KING_COURT_PLAYERS } from "@/lib/bracket/kingCourt";
 import {
   defaultTeamRounds,
   generateTeamAmericano,
   isValidTeamField,
-  teamName,
   teamScheduleQuality,
   teamSize,
-  matchesPerRound as teamMatchesPerRound,
-  MIN_TEAM_AMERICANO_PLAYERS,
 } from "@/lib/bracket/teamAmericano";
 import {
   defaultMixicanoRounds,
   generateMixicano,
   groupSize,
   isValidMixicanoField,
-  mixicanoGroupName,
   mixicanoScheduleQuality,
-  matchesPerRound as mixicanoMatchesPerRound,
-  MIN_MIXICANO_PLAYERS,
 } from "@/lib/bracket/mixicano";
 import {
   defaultWinnerCourtRounds,
   isValidWinnerCourtField,
   neverPlaying,
-  openingRound,
   roundsForEveryone,
-  waitingCount,
-  MIN_WINNER_COURT_PLAYERS,
 } from "@/lib/bracket/winnerCourt";
 import {
   defaultMixedMexicanoRounds,
   isValidMixedMexicanoField,
-  openingRound as mixedOpeningRound,
-  groupSize as mixedGroupSize,
-  matchesPerRound as mixedMexMatchesPerRound,
-  MIN_MIXED_MEXICANO_PLAYERS,
 } from "@/lib/bracket/mixedMexicano";
 import {
   defaultMixedTeamRounds,
@@ -83,9 +72,6 @@ import {
   halfSize as mixedTeamHalfSize,
   isValidMixedTeamField,
   mixedTeamScheduleQuality,
-  teamSize as mixedTeamSize,
-  matchesPerRound as mixedTeamMatchesPerRound,
-  MIN_MIXED_TEAM_PLAYERS,
 } from "@/lib/bracket/mixedTeamAmericano";
 
 /** Each option describes itself with the numbers actually chosen — the set length for the set modes, the target for the races. */
@@ -183,14 +169,14 @@ function NumberChoice({
             onChange(n);
           }}
           className={`rounded-xl px-4 py-2.5 font-display text-sm border ${
-            value === n ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/60"
+            value === n ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/85"
           }`}
         >
           {chipLabel ? chipLabel(n) : n}
         </button>
       ))}
       <label className="flex items-center gap-2 ml-1">
-        <span className="text-white/40 text-xs uppercase tracking-widest">Custom</span>
+        <span className="text-white/70 text-xs uppercase tracking-widest">Custom</span>
         <input
           aria-label={`Custom ${label}`}
           value={boxText(draft, value, presets)}
@@ -212,7 +198,7 @@ function NumberChoice({
           inputMode="numeric"
           className="w-16 bg-court-panel2 border border-court-line rounded-lg px-2 py-2 text-sm text-center outline-none focus:ring-2 ring-gold/50"
         />
-        <span className="text-white/25 text-xs">
+        <span className="text-white/85 text-sm">
           {min}–{max}
         </span>
       </label>
@@ -259,8 +245,6 @@ export default function SetupPage() {
   // from the registry rather than listed here, so a format added there cannot
   // arrive with its own entry section quietly missing.
   const americano = isRotatingPartners(format);
-  // The ones needing a full multiple of four rather than merely enough players.
-  const needsFours = kingCourt || teamAmericano || mixicano || mixedTeam;
   // Wording only: an entrant is one row in the draw either way. An americano is
   // always entered as individuals, however the club normally plays — the whole
   // point of the format is that the pairs are made up as it goes.
@@ -293,7 +277,8 @@ export default function SetupPage() {
   const [setPlayChoice, setSetPlayChoice] = useState<{ tiebreakMode: TiebreakMode; bestOfSets: number; gamesPerSet: number } | null>(null);
   const [pin, setPin] = useState("");
   // Separate from the coach PIN: this one authorises creating and wiping events.
-  const [orgPin, setOrgPin] = useState("");
+  // Shared with the social list, so it is typed once an evening.
+  const { pin: orgPin, setPin: setOrgPin, handover, setHandover } = useOrganiserStore();
   const [newOrgPin, setNewOrgPin] = useState("");
   const [changingOrgPin, setChangingOrgPin] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
@@ -312,6 +297,64 @@ export default function SetupPage() {
       .then((snap) => setStatus(snap.tournament?.status ?? "setup"))
       .catch(() => setStatus("setup"));
   }, []);
+
+  /** The longer list a compass draw's sixteen rows were cut from, so going back returns it. */
+  const cutFrom = useRef<{ all: string[]; sixteen: string } | null>(null);
+
+  function pickFormat(id: TournamentFormat) {
+    const spec = formatSpec(id);
+    // The compass draw and everything else hold their entrants in different
+    // state, so switching used to make a filled list appear to vanish — and an
+    // organiser who had just typed sixteen names retyped them.
+    if (format === "compass" && id !== "compass") {
+      const filled = names.map((n) => n.trim()).filter(Boolean);
+      const longer = cutFrom.current?.sixteen === names.join("\n") ? cutFrom.current.all : null;
+      if (filled.length) setRrNames(longer ?? filled);
+    } else if (format !== "compass" && id === "compass") {
+      const filled = rrNames.map((n) => n.trim()).filter(Boolean);
+      if (filled.length) {
+        const sixteen = [...filled.slice(0, 16), ...Array(Math.max(0, 16 - filled.length)).fill("")];
+        // Seeds belong to rows, and the rows may now hold other people.
+        if (sixteen.join("\n") !== names.join("\n")) setSeeds(Array(16).fill(""));
+        cutFrom.current = { all: filled, sixteen: sixteen.join("\n") };
+        setNames(sixteen);
+      }
+    }
+    setFormat(id);
+    // "Order by past results" describes the list as it was when it was sorted,
+    // for the format it was sorted under. Left standing across a switch it
+    // reassured an organiser that a two-group field was sensibly ordered when
+    // strength order is the one order that stacks every strong player into
+    // Group A.
+    setOrderNote(null);
+    // Everything but the bracket draws is scored as a short race to a points
+    // total — that running total IS the tournament, so sets would make no sense.
+    //
+    // Applied only when moving from a NON-race setting. Doing it on every tap
+    // meant idly comparing two rotating formats silently threw away a race
+    // target the organiser had already chosen, putting it back to 16.
+    const wantsRace = id === "two-group" || !!spec.rotatingPartners;
+    if (wantsRace && !isPointsRace(tiebreakMode)) {
+      // Keep what they had, so coming back to a bracket draw does not leave them
+      // on a race they never picked and with their best-of quietly reset to one.
+      setSetPlayChoice({ tiebreakMode, bestOfSets, gamesPerSet });
+      setTiebreakMode("race-to-16");
+      setBestOfSets(1);
+      if (spec.rotatingPartners) setRaceTarget(16);
+    } else if (!wantsRace && isPointsRace(tiebreakMode) && setPlayChoice) {
+      setTiebreakMode(setPlayChoice.tiebreakMode);
+      setBestOfSets(setPlayChoice.bestOfSets);
+      setGamesPerSet(setPlayChoice.gamesPerSet);
+      setSetPlayChoice(null);
+    }
+    // The discipline is deliberately NOT touched here. Forcing it to "doubles"
+    // for a rotating format looked harmless — four people are on court either way
+    // — but the discipline control is hidden for those formats, so nothing put it
+    // back: tapping a rotating format to read its blurb and tapping back silently
+    // turned a singles draw into a doubles one, which stops every entrant being
+    // recorded as a club member. The scoreboard works out that a side holds two
+    // people from the match itself instead.
+  }
 
   function updateName(i: number, value: string) {
     setNames((prev) => prev.map((n, idx) => (idx === i ? value : n)));
@@ -349,6 +392,77 @@ export default function SetupPage() {
   useEffect(() => {
     void refreshRosters();
   }, []);
+
+  // --- the club's social list ------------------------------------------------
+  // The club already knows who is coming: people register for a social over
+  // there, and that list was being retyped here from a phone screen while the
+  // same names sat in a database next door.
+  //
+  // An offer and nothing more. With no link, or an admin system that is down,
+  // the entrant boxes work exactly as they always have. A club night that could
+  // not start because an integration was unwell would be a far worse bug than a
+  // list nobody pre-filled.
+  const [picking, setPicking] = useState(false);
+  /** The social tonight's results go back to. */
+  const [social, setSocial] = useState<ChosenSocial | null>(null);
+  const [socialNote, setSocialNote] = useState<string | null>(null);
+
+  /**
+   * Puts picked people into the entry list, keeping whatever is typed.
+   *
+   * Additive on purpose: the walk-ins an organiser has already typed are not
+   * replaced, and anybody already in the list is not added a second time. So
+   * "take tonight's list, then add the three who turned up anyway" works in
+   * either order.
+   */
+  function addPeople(chosen: Handover, into: TournamentFormat = format) {
+    if (chosen.social) setSocial(chosen.social);
+    const list = into === "compass" ? names : rrNames;
+    // A half of a typed pair counts as already in: "Ana/Ben" means Ana is in
+    // the draw, and adding her again would put her on two courts at once.
+    const taken = new Set(toPeople(list).map(nameKeyOf));
+    const fresh = chosen.people.map((p) => p.name).filter((n) => !taken.has(nameKeyOf(n)));
+    if (fresh.length === 0) return setSocialNote("Everybody you picked is already in the list.");
+
+    // People register one at a time and some formats are entered a pair at a
+    // time. The pairing is only a starting point: the first matches are shown
+    // further down, and names can be dragged about there.
+    const asPeople = entrantsArePeople(into, discipline);
+    const rows = asPeople ? fresh : toPairs(fresh);
+    const paired = asPeople ? "" : " Neighbours in the list are partners. Type over any pair you want changed.";
+
+    if (into === "compass") {
+      // Exactly sixteen rows, so they go into the empty ones in order and the
+      // rest is reported rather than quietly dropped.
+      const next = [...names];
+      let placed = 0;
+      for (let i = 0; i < next.length && placed < rows.length; i++) {
+        if (!next[i].trim()) next[i] = rows[placed++];
+      }
+      setNames(next);
+      setSocialNote(
+        placed < rows.length
+          ? `Added ${placed}. A compass draw is exactly 16 rows and they are full, so ${rows.length - placed} could not be placed.${paired}`
+          : `Added ${fresh.length}.${paired}`
+      );
+    } else {
+      setRrNames([...rrNames.filter((n) => n.trim()), ...rows, ""]);
+      setSocialNote(`Added ${fresh.length}.${paired}`);
+    }
+  }
+
+  // Sent here from the social page with a list of people. They come one by one,
+  // and a compass draw takes exactly sixteen entrants, so the form opens on the
+  // format a social is usually played as rather than on one that cannot start.
+  const received = useRef(false);
+  useEffect(() => {
+    if (!handover || received.current) return;
+    received.current = true;
+    pickFormat("americano");
+    addPeople(handover, "americano");
+    setHandover(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handover]);
 
   // --- names the club already knows ------------------------------------------
   // Entrants are matched to their record by name, so a new spelling of somebody
@@ -574,7 +688,52 @@ export default function SetupPage() {
     for (let i = 0; i < 8; i++) pairs.push([ordered[i * 2], ordered[i * 2 + 1]]);
     return { pairs, error: null, duplicates };
   }, [names, seeds, arrange]);
-  const previewPairs = preview.pairs;
+
+  /** The entrants in the order the draw reads them. */
+  const drawOrder = useMemo(
+    () => (format === "compass" ? preview.pairs?.flat() ?? [] : rrNames.map((n) => n.trim()).filter(Boolean)),
+    [format, preview, rrNames]
+  );
+
+  /** Two places in the draw changed over, by hand. */
+  function tradePlaces(a: number, b: number) {
+    if (format !== "compass") return setRrNames([...tradeEntries(drawOrder, a, b), ""]);
+    // Seeds arrange the draw, and it has just been arranged by hand. So the list
+    // becomes what is on the screen and the seeds stop deciding — each stays
+    // with its own row, in case arranging by seed is turned on again.
+    const seedOf = new Map(names.map((n, i) => [n.trim(), seeds[i]]));
+    const next = tradeEntries(drawOrder, a, b);
+    setNames(next);
+    setSeeds(next.map((n) => seedOf.get(n) ?? ""));
+    setArrange(false);
+  }
+
+  // Pairs typed into a format that wants people, or people into one that wants
+  // pairs. Asked rather than done, because "Smith" can be a pair's whole name.
+  const typedPairs = drawOrder.some(isPairEntry) || (format === "compass" && names.some(isPairEntry));
+  const wantsPeople = entrantsArePeople(format, discipline);
+  const filledCount = (format === "compass" ? names : rrNames).filter((n) => n.trim()).length;
+  const regroup = wantsPeople && typedPairs ? "split" : !wantsPeople && !typedPairs && filledCount >= 4 ? "pair" : null;
+  function regroupEntries() {
+    const list = (format === "compass" ? names : rrNames).filter((n) => n.trim());
+    const next = regroup === "split" ? toPeople(list) : toPairs(list);
+    if (format === "compass") {
+      setNames([...next.slice(0, 16), ...Array(Math.max(0, 16 - next.length)).fill("")]);
+      setSeeds(Array(16).fill(""));
+      if (next.length > 16) setSocialNote(`A compass draw is exactly 16 rows, so ${next.length - 16} could not be placed.`);
+    } else setRrNames([...next, ""]);
+  }
+  const regroupButton = regroup && (
+    <button
+      type="button"
+      onClick={regroupEntries}
+      className="mt-3 w-full rounded-xl border border-gold/60 text-gold px-4 py-3 text-left text-sm"
+    >
+      {regroup === "split"
+        ? "This type of draw is entered one person at a time. Tap to split the pairs into players."
+        : "This type of draw is entered as pairs. Tap to make neighbours in the list partners."}
+    </button>
+  );
 
   // The americano rotation, previewed from the same generator the seeder uses,
   // so what the organiser reads here is exactly the draw they get.
@@ -630,136 +789,35 @@ export default function SetupPage() {
       : mixedTeam && isValidMixedTeamField(amPlayerCount)
       ? defaultMixedTeamRounds(amPlayerCount)
       : defaultRounds(Math.max(amPlayerCount, MIN_AMERICANO_PLAYERS)));
-  const amPreview = useMemo(() => {
-    // The mixed americano uses this same rotation — the groups change how it is
-    // ranked, never how it is drawn, so the preview is genuinely the same one.
-    const usesPlainRotation = format === "americano" || format === "mixed-americano";
-    if (!usesPlainRotation || amPlayerCount < MIN_AMERICANO_PLAYERS || amPlayerCount > MAX_AMERICANO_PLAYERS) return null;
-    if (format === "mixed-americano" && amPlayerCount % 2 !== 0) return null;
+  /** Every round, where the whole evening is drawn before it starts. */
+  const schedule = useMemo(() => {
+    if (!americano || validateField(format, amPlayerCount)) return null;
+    const n = amPlayerCount;
     try {
-      const schedule = generateAmericano(amPlayerCount, effectiveRounds);
-      return { schedule, quality: scheduleQuality(schedule, amPlayerCount) };
+      if (format === "americano" || mixedAmericano) {
+        // The mixed americano uses this same rotation — the groups change how it
+        // is ranked, never how it is drawn.
+        const plan = generateAmericano(n, effectiveRounds);
+        const q = scheduleQuality(plan, n);
+        const each = q.minMatches === q.maxMatches ? `${q.minMatches} each` : `${q.minMatches}–${q.maxMatches} each`;
+        return { matches: plan.matches, sitOuts: plan.sitOuts, repeated: q.repeatedPartnerships, each };
+      }
+      const plan = teamAmericano
+        ? { make: generateTeamAmericano, quality: teamScheduleQuality }
+        : mixicano
+          ? { make: generateMixicano, quality: mixicanoScheduleQuality }
+          : mixedTeam
+            ? { make: generateMixedTeamAmericano, quality: mixedTeamScheduleQuality }
+            : null;
+      // The rest draw each round from the results of the last, so there is no
+      // schedule to show yet.
+      if (!plan) return null;
+      const matches = plan.make(n, effectiveRounds);
+      return { matches, sitOuts: [] as number[][], repeated: plan.quality(matches, n).repeatedPartnerships, each: null };
     } catch {
       return null;
     }
-  }, [format, amPlayerCount, effectiveRounds]);
-
-  // A mexicano can only be previewed one round deep, and saying so is the
-  // honest thing: every later round is drawn from a table that does not exist
-  // until the night is under way.
-  const mxPreview = useMemo(() => {
-    if (!mexicano || amPlayerCount < MIN_MEXICANO_PLAYERS) return null;
-    const names = rrNames.map((n) => n.trim()).filter(Boolean);
-    return { pairs: pairByRank(amPlayerCount - (amPlayerCount % 4)), names, sitting: names.slice(amPlayerCount - (amPlayerCount % 4)) };
-  }, [mexicano, amPlayerCount, rrNames]);
-
-  // The opening ladder. Like the mexicano this can only be shown one round
-  // deep: every later round depends on who wins on each rung tonight.
-  const kcPreview = useMemo(() => {
-    if (!kingCourt || !isValidKingCourtField(amPlayerCount)) return null;
-    const names = rrNames.map((n) => n.trim()).filter(Boolean);
-    return { rungs: openingLadder(amPlayerCount), names };
-  }, [kingCourt, amPlayerCount, rrNames]);
-
-  // The two sides and their opening rotation, from the same generator the
-  // seeder uses.
-  const taPreview = useMemo(() => {
-    if (!teamAmericano || !isValidTeamField(amPlayerCount)) return null;
-    const names = rrNames.map((n) => n.trim()).filter(Boolean);
-    const size = teamSize(amPlayerCount);
-    try {
-      const matches = generateTeamAmericano(amPlayerCount, effectiveRounds);
-      return {
-        names,
-        teams: [names.slice(0, size), names.slice(size)],
-        matches,
-        quality: teamScheduleQuality(matches, amPlayerCount),
-      };
-    } catch {
-      return null;
-    }
-  }, [teamAmericano, amPlayerCount, rrNames, effectiveRounds]);
-
-  // The two groups and the cross-group rotation, from the same generator the
-  // seeder uses.
-  const mixPreview = useMemo(() => {
-    if (!mixicano || !isValidMixicanoField(amPlayerCount)) return null;
-    const names = rrNames.map((n) => n.trim()).filter(Boolean);
-    const size = groupSize(amPlayerCount);
-    try {
-      const matches = generateMixicano(amPlayerCount, effectiveRounds);
-      return {
-        names,
-        groups: [names.slice(0, size), names.slice(size)],
-        matches,
-        quality: mixicanoScheduleQuality(matches, amPlayerCount),
-      };
-    } catch {
-      return null;
-    }
-  }, [mixicano, amPlayerCount, rrNames, effectiveRounds]);
-
-  // The opening match and the line behind it. Only the first match can be
-  // shown: who plays next depends on who holds the court.
-  const wcPreview = useMemo(() => {
-    if (!winnerCourt || !isValidWinnerCourtField(amPlayerCount)) return null;
-    const names = rrNames.map((n) => n.trim()).filter(Boolean);
-    return openingRound(names);
-  }, [winnerCourt, amPlayerCount, rrNames]);
-
-  // The four quarters and the rotation they produce.
-  const mtPreview = useMemo(() => {
-    if (!mixedTeam || !isValidMixedTeamField(amPlayerCount)) return null;
-    const names = rrNames.map((n) => n.trim()).filter(Boolean);
-    const size = mixedTeamSize(amPlayerCount);
-    const half = mixedTeamHalfSize(amPlayerCount);
-    try {
-      const matches = generateMixedTeamAmericano(amPlayerCount, effectiveRounds);
-      return {
-        names,
-        quarters: [
-          names.slice(0, half),
-          names.slice(half, size),
-          names.slice(size, size + half),
-          names.slice(size + half),
-        ],
-        matches,
-        quality: mixedTeamScheduleQuality(matches, amPlayerCount),
-      };
-    } catch {
-      return null;
-    }
-  }, [mixedTeam, amPlayerCount, rrNames, effectiveRounds]);
-
-  // Which half of the entry list is which group — the mixed americano's only
-  // structural difference from a plain one.
-  const maGroups = useMemo(() => {
-    if (!mixedAmericano || amPlayerCount < MIN_AMERICANO_PLAYERS || amPlayerCount % 2 !== 0) return null;
-    const names = rrNames.map((n) => n.trim()).filter(Boolean);
-    const half = amPlayerCount / 2;
-    return [names.slice(0, half), names.slice(half)];
-  }, [mixedAmericano, amPlayerCount, rrNames]);
-
-  // The opening round and the two groups. Only round 1 can be shown: every
-  // later one is redrawn from a table that does not exist yet.
-  const mmPreview = useMemo(() => {
-    if (!mixedMexicano || !isValidMixedMexicanoField(amPlayerCount)) return null;
-    const names = rrNames.map((n) => n.trim()).filter(Boolean);
-    const size = mixedGroupSize(amPlayerCount);
-    return {
-      names,
-      groups: [names.slice(0, size), names.slice(size)],
-      round: mixedOpeningRound(amPlayerCount),
-    };
-  }, [mixedMexicano, amPlayerCount, rrNames]);
-
-  // Who lands in which group, using the same alternating split the seeder uses.
-  const groupPreview = useMemo(() => {
-    const teams = rrNames.map((n) => n.trim()).filter(Boolean);
-    if (teams.length < MIN_TWO_GROUP_TEAMS) return null;
-    const [a, b] = splitGroups(teams.length);
-    return [a.map((i) => teams[i]), b.map((i) => teams[i])] as [string[], string[]];
-  }, [rrNames]);
+  }, [americano, format, amPlayerCount, effectiveRounds, mixedAmericano, teamAmericano, mixicano, mixedTeam]);
 
   async function submit() {
     setError(null);
@@ -821,6 +879,16 @@ export default function SetupPage() {
           pin: pin.trim(),
           organiserPin: orgPin.trim(),
           newOrganiserPin: newOrgPin.trim(),
+          // Null when no social was picked, which is how the config's previous
+          // one gets cleared — a draw seeded without a social must not inherit
+          // last week's, or tonight's results are filed against that event.
+          socialEventId: social?.id ?? null,
+          socialEventName: social?.name ?? null,
+          // The whole registration list, not just the ticked names: the ticks
+          // say who played, and this says who the admin system's members are.
+          // Sent so the results can name real people on the way back without
+          // that system needing to be reachable at the end of the night.
+          socialEntrants: social ? social.roster.map((p) => ({ name: p.name, memberId: p.memberId })) : null,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -861,7 +929,7 @@ export default function SetupPage() {
   }
 
   if (status === "loading") {
-    return <div className="min-h-screen flex items-center justify-center text-white/50">Loading…</div>;
+    return <div className="min-h-screen flex items-center justify-center text-white/80">Loading…</div>;
   }
 
   if (status !== "setup" && !success) {
@@ -870,20 +938,20 @@ export default function SetupPage() {
         <div className="max-w-md text-center rounded-2xl border border-court-line bg-court-panel p-8">
           <p className="text-4xl mb-3">🏆</p>
           <h1 className="font-display text-2xl uppercase mb-2">Tournament already {status}</h1>
-          <p className="text-white/50 mb-6">The compass draw has already been seeded and is underway. Head to the scorer or TV display.</p>
+          <p className="text-white/80 mb-6">To change the players, the pairs or the type of draw, open the control room. Nothing has to be erased.</p>
           <div className="flex flex-col gap-3 mb-6">
-            <Link href="/display" className="rounded-xl bg-gold text-court-bg font-display uppercase py-3 font-bold">
-              Open TV Display
+            <Link href="/v3/control" className="rounded-xl bg-gold text-court-bg font-display uppercase py-3.5 font-bold text-lg">
+              Open the control room
             </Link>
-            <Link href="/scorer" className="rounded-xl border border-court-line py-3 font-display uppercase">
-              Open Scorer
+            <Link href="/v3/coach" className="rounded-xl border border-white/30 py-3.5 font-display uppercase">
+              Score a court
             </Link>
-            <Link href="/control" className="rounded-xl border border-court-line py-3 font-display uppercase">
-              Open TV Control
+            <Link href="/" className="rounded-xl border border-white/30 py-3.5 font-display uppercase">
+              TV screens and everything else
             </Link>
           </div>
           <details className="text-left">
-            <summary className="text-white/40 text-xs cursor-pointer text-center">Restart tournament (results are saved to Past events first)</summary>
+            <summary className="text-white/85 text-sm cursor-pointer text-center py-3">Restart tournament (results are saved to Past events first)</summary>
             <div className="mt-3 flex gap-2">
               <input
                 value={orgPin}
@@ -944,7 +1012,7 @@ export default function SetupPage() {
             <ClubLogo size={48} />
           </div>
           <h1 className="font-display text-2xl uppercase mb-2">Draw is live!</h1>
-          <p className="text-white/50 mb-1">
+          <p className="text-white/80 mb-1">
             {americano
               ? `Round 1 is on the courts. ${effectiveRounds} rounds are scheduled${
                   mexicano ? ", each drawn from the standings as they stand" : ""
@@ -966,25 +1034,25 @@ export default function SetupPage() {
                 case — including the one where this very request had just
                 changed it, which is how a rotation could happen unnoticed and
                 lock the organiser out of their own event. */}
-            {lostReplyNote && <span className="block text-gold/80 text-xs mt-1">{lostReplyNote}</span>}
+            {lostReplyNote && <span className="block text-gold text-xs mt-1">{lostReplyNote}</span>}
             {orgPinChanged ? (
-              <span className="block text-gold/80 text-xs mt-1">
+              <span className="block text-gold text-xs mt-1">
                 Your organiser PIN is now <span className="font-mono font-bold">{newOrgPin.trim()}</span> — write it down. Do not share
                 either PIN with coaches.
               </span>
             ) : (
-              <span className="block text-white/40 text-xs mt-1">Your organiser PIN is unchanged — do not share it with coaches.</span>
+              <span className="block text-white/70 text-xs mt-1">Your organiser PIN is unchanged — do not share it with coaches.</span>
             )}
           </p>
           <div className="flex flex-col gap-3">
-            <Link href="/display" className="rounded-xl bg-gold text-court-bg font-display uppercase py-3 font-bold">
-              Open TV Display
+            <Link href="/v3/control" className="rounded-xl bg-gold text-court-bg font-display uppercase py-3.5 font-bold text-lg">
+              Open the control room
             </Link>
-            <Link href="/scorer" className="rounded-xl border border-court-line py-3 font-display uppercase">
-              Open Scorer
+            <Link href="/v3/coach" className="rounded-xl border border-white/30 py-3.5 font-display uppercase">
+              Score a court
             </Link>
-            <Link href="/control" className="rounded-xl border border-court-line py-3 font-display uppercase">
-              Open TV Control
+            <Link href="/" className="rounded-xl border border-white/30 py-3.5 font-display uppercase">
+              TV screens and everything else
             </Link>
           </div>
         </div>
@@ -1007,7 +1075,7 @@ export default function SetupPage() {
         <ClubLogo size={44} />
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase">Tournament Setup</h1>
-          <p className="text-white/50 mt-2 text-sm">
+          <p className="text-white/80 mt-2 text-sm">
             {mixedTeam
               ? "Enter it in quarters: each team's first half, then its second. You partner across your own team's halves."
               : mixedAmericano
@@ -1049,11 +1117,11 @@ export default function SetupPage() {
               }`}
             >
               <p className="font-display uppercase font-bold">{opt.title}</p>
-              <p className="text-white/45 text-xs mt-1">{opt.desc}</p>
+              <p className="text-white/70 text-xs mt-1">{opt.desc}</p>
             </button>
           ))}
         </div>
-        <p className="text-white/30 text-xs mt-2">
+        <p className="text-white/85 text-sm mt-2">
           Changes the wording across the screens. The draw itself is the same either way.
         </p>
       </section>
@@ -1068,76 +1136,21 @@ export default function SetupPage() {
           {FORMAT_FAMILIES.map((family) => (
             <div key={family.key}>
               <div className="mb-2">
-                <p className="font-display uppercase text-xs tracking-[0.25em] text-gold/80">{family.title}</p>
-                <p className="text-white/35 text-xs mt-0.5">{family.blurb}</p>
+                <p className="font-display uppercase text-xs tracking-[0.25em] text-gold">{family.title}</p>
+                <p className="text-white/85 text-sm mt-0.5">{family.blurb}</p>
               </div>
               <div className="grid gap-2">
                 {formatsInFamily(family.key).map(({ id, spec }) => (
                   <button
                     key={id}
                     type="button"
-                    onClick={() => {
-                      // The compass draw and everything else hold their entrants
-                      // in different state, so switching used to make a filled
-                      // list appear to vanish — and an organiser who had just
-                      // typed sixteen names retyped them. Carry them across
-                      // instead, padding or trimming the way loadRoster does.
-                      if (format === "compass" && id !== "compass") {
-                        const filled = names.map((n) => n.trim()).filter(Boolean);
-                        if (filled.length && rrNames.every((n) => !n.trim())) setRrNames(filled);
-                      } else if (format !== "compass" && id === "compass") {
-                        const filled = rrNames.map((n) => n.trim()).filter(Boolean);
-                        if (filled.length && names.every((n) => !n.trim())) {
-                          setNames([...filled.slice(0, 16), ...Array(Math.max(0, 16 - filled.length)).fill("")]);
-                        }
-                      }
-                      setFormat(id);
-                      // "Order by past results" describes the list as it was
-                      // when it was sorted, for the format it was sorted under.
-                      // Left standing across a switch it reassured an organiser
-                      // that a two-group field was sensibly ordered when strength
-                      // order is the one order that stacks every strong player
-                      // into Group A.
-                      setOrderNote(null);
-                      // Everything but the bracket draws is scored as a short
-                      // race to a points total — that running total IS the
-                      // tournament, so sets would make no sense.
-                      //
-                      // Applied only when moving from a NON-race setting. Doing
-                      // it on every tap meant idly comparing two rotating
-                      // formats silently threw away a race target the organiser
-                      // had already chosen, putting it back to 16.
-                      const wantsRace = id === "two-group" || !!spec.rotatingPartners;
-                      if (wantsRace && !isPointsRace(tiebreakMode)) {
-                        // Keep what they had, so coming back to a bracket draw
-                        // does not leave them on a race they never picked and
-                        // with their best-of quietly reset to one.
-                        setSetPlayChoice({ tiebreakMode, bestOfSets, gamesPerSet });
-                        setTiebreakMode("race-to-16");
-                        setBestOfSets(1);
-                        if (spec.rotatingPartners) setRaceTarget(16);
-                      } else if (!wantsRace && isPointsRace(tiebreakMode) && setPlayChoice) {
-                        setTiebreakMode(setPlayChoice.tiebreakMode);
-                        setBestOfSets(setPlayChoice.bestOfSets);
-                        setGamesPerSet(setPlayChoice.gamesPerSet);
-                        setSetPlayChoice(null);
-                      }
-                      // The discipline is deliberately NOT touched here. Forcing
-                      // it to "doubles" for a rotating format looked harmless —
-                      // four people are on court either way — but the discipline
-                      // control is hidden for those formats, so nothing put it
-                      // back: tapping a rotating format to read its blurb and
-                      // tapping back silently turned a singles draw into a
-                      // doubles one, which stops every entrant being recorded as
-                      // a club member. The scoreboard now works out that a side
-                      // holds two people from the match itself instead.
-                    }}
+                    onClick={() => pickFormat(id)}
                     className={`text-left rounded-xl border p-3 transition-colors ${
                       format === id ? "border-gold bg-gold/10" : "border-court-line bg-court-panel"
                     }`}
                   >
                     <p className="font-display uppercase text-sm mb-1">{spec.title}</p>
-                    <p className="text-white/50 text-xs leading-relaxed">{spec.blurb}</p>
+                    <p className="text-white/80 text-xs leading-relaxed">{spec.blurb}</p>
                   </button>
                 ))}
               </div>
@@ -1146,12 +1159,64 @@ export default function SetupPage() {
         </div>
       </section>
 
+      {/* The social comes before the saved lists, because on a social night it
+          is the answer to the same question — who is playing — and it is the
+          one that is already right. */}
+      <section className="mb-4 rounded-xl border border-gold/60 bg-court-panel p-4">
+        <h2 className="font-display uppercase text-lg text-gold">Social members</h2>
+        <p className="text-white/85 text-sm mt-1 mb-3">
+          Everybody registered for tonight, and everybody who has been to a social before. Tap to add them, no typing.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setSocialNote(null);
+            setPicking(true);
+          }}
+          className="w-full rounded-xl bg-gold text-court-bg font-display uppercase text-base font-bold px-4 min-h-[3.25rem]"
+        >
+          Pick from the social list
+        </button>
+        {social && (
+          <p className="flex items-center justify-between gap-3 text-sm text-white/85 mt-3">
+            <span>
+              Tonight&apos;s results will go back onto <span className="text-gold">{social.name}</span>.
+            </span>
+            <button type="button" onClick={() => setSocial(null)} className="shrink-0 underline underline-offset-4 min-h-[2.5rem] px-1">
+              Unlink
+            </button>
+          </p>
+        )}
+        {socialNote && <p role="status" className="text-gold text-sm mt-2">{socialNote}</p>}
+      </section>
+
+      {picking && (
+        <Sheet title="Pick who is playing" subtitle="From the club's socials" onClose={() => setPicking(false)} closeLabel="Back">
+          <PeoplePicker
+            taken={currentNames()}
+            actions={(chosen) => (
+              <button
+                type="button"
+                disabled={chosen.people.length === 0}
+                onClick={() => {
+                  addPeople(chosen);
+                  setPicking(false);
+                }}
+                className="w-full rounded-xl bg-gold text-court-bg font-display uppercase font-bold text-base min-h-[3.25rem] disabled:opacity-50"
+              >
+                {chosen.people.length ? `Add ${chosen.people.length} to the draw` : "Pick people to add them"}
+              </button>
+            )}
+          />
+        </Sheet>
+      )}
+
       {/* Saved lists sit above the entrant fields, because the moment they are
           wanted is the moment someone is looking at an empty list again. */}
       <section className="mb-4 rounded-xl border border-court-line bg-court-panel p-4">
         <div className="flex items-baseline justify-between gap-3 flex-wrap mb-2">
           <h2 className="font-display uppercase text-sm text-white/80">Saved lists</h2>
-          <p className="text-white/35 text-xs">Keep a group so you never type it twice</p>
+          <p className="text-white/85 text-sm">Keep a group so you never type it twice</p>
         </div>
 
         {rosters.length > 0 ? (
@@ -1160,7 +1225,7 @@ export default function SetupPage() {
               <div key={r.id} className="flex items-center gap-2 rounded-lg bg-court-panel2 px-3 py-2">
                 <span className="flex-1 min-w-0">
                   <span className="block truncate text-sm text-white/85">{r.label}</span>
-                  <span className="block text-white/35 text-[11px]">
+                  <span className="block text-white/85 text-sm">
                     {r.names.length} entrants
                     {r.format ? ` · last used for ${r.format.replace(/-/g, " ")}` : ""}
                   </span>
@@ -1176,7 +1241,7 @@ export default function SetupPage() {
                   type="button"
                   onClick={() => deleteRoster(r)}
                   disabled={rosterBusy}
-                  className="shrink-0 text-white/25 hover:text-live text-lg px-1 disabled:opacity-40"
+                  className="shrink-0 text-white/55 hover:text-live text-lg px-1 disabled:opacity-40"
                   aria-label={`Delete ${r.label}`}
                 >
                   ×
@@ -1185,7 +1250,7 @@ export default function SetupPage() {
             ))}
           </div>
         ) : (
-          <p className="text-white/35 text-xs mb-3">
+          <p className="text-white/85 text-sm mb-3">
             Nothing saved yet. Type your entrants below, then give the list a name and save it — it will still be
             here after you reset the draw.
           </p>
@@ -1207,7 +1272,7 @@ export default function SetupPage() {
             {rosterBusy ? "…" : "Save current"}
           </button>
         </div>
-        {rosterNote && <p className="text-white/50 text-xs mt-2">{rosterNote}</p>}
+        {rosterNote && <p className="text-white/80 text-xs mt-2">{rosterNote}</p>}
       </section>
 
       {format === "compass" ? (
@@ -1218,7 +1283,7 @@ export default function SetupPage() {
               <button onClick={loadAlhayat} type="button" className="text-xs text-gold underline underline-offset-4">
                 Load Alhayat draw
               </button>
-              <button onClick={fillDemo} type="button" className="text-xs text-white/40 underline underline-offset-4 hover:text-white/70">
+              <button onClick={fillDemo} type="button" className="text-xs text-white/70 underline underline-offset-4 hover:text-white/70">
                 Demo names
               </button>
             </div>
@@ -1227,7 +1292,7 @@ export default function SetupPage() {
           <div className="grid gap-1.5">
             {Array.from({ length: 16 }, (_, i) => (
               <div key={i} className="flex items-center gap-2 rounded-lg border border-court-line bg-court-panel px-2 py-1.5 min-w-0">
-                <span className="w-6 shrink-0 text-xs text-white/30 font-mono text-center">{i + 1}</span>
+                <span className="w-6 shrink-0 text-sm text-white/85 font-mono text-center">{i + 1}</span>
                 <input
                   value={names[i]}
                   onChange={(e) => updateName(i, e.target.value)}
@@ -1260,18 +1325,20 @@ export default function SetupPage() {
             ))}
           </div>
 
+          {regroupButton}
+
           <label className="flex items-start gap-3 mt-4 rounded-xl border border-court-line bg-court-panel p-3 cursor-pointer">
             <input type="checkbox" checked={arrange} onChange={(e) => setArrange(e.target.checked)} className="mt-1" />
             <span>
               <span className="font-display uppercase text-sm">Arrange bracket by seed</span>
-              <span className="block text-white/50 text-xs mt-0.5">
+              <span className="block text-white/80 text-xs mt-0.5">
                 Seeded players are spread into separate quarters, so the top seeds can only meet in the semifinals and final. Unseeded players
                 fill the rest. Turn off to use the exact order above as the pairings (1v2, 3v4…).
               </span>
             </span>
           </label>
           {duplicateNames.length > 0 && (
-            <p className="text-gold/80 text-xs mt-2">
+            <p className="text-gold text-xs mt-2">
               {duplicateNames.join(", ")} {duplicateNames.length === 1 ? "is" : "are"} entered twice. If that is the same person playing two
               slots, carry on. If they are two different people, give one a surname — the club record matches on the name, so otherwise
               one of them loses the night.
@@ -1303,12 +1370,12 @@ export default function SetupPage() {
             </div>
           </div>
 
-          {orderNote && <p className="text-white/45 text-xs mb-3">{orderNote}</p>}
+          {orderNote && <p className="text-white/70 text-xs mb-3">{orderNote}</p>}
 
           <div className="grid gap-1.5">
             {rrNames.map((n, i) => (
               <div key={i} className="flex items-center gap-2 rounded-lg border border-court-line bg-court-panel px-2 py-1.5 min-w-0">
-                <span className="w-6 shrink-0 text-xs text-white/30 font-mono text-center">{i + 1}</span>
+                <span className="w-6 shrink-0 text-sm text-white/85 font-mono text-center">{i + 1}</span>
                 <input
                   value={n}
                   onChange={(e) => updateRrName(i, e.target.value)}
@@ -1324,7 +1391,7 @@ export default function SetupPage() {
                     type="button"
                     onClick={() => setRrNames((prev) => prev.filter((_, idx) => idx !== i))}
                     aria-label={`Remove ${entrantLabel.toLowerCase()} ${i + 1}`}
-                    className="shrink-0 text-white/40 hover:text-live text-lg leading-none px-3 py-3 -my-1.5"
+                    className="shrink-0 text-white/70 hover:text-live text-lg leading-none px-3 py-3 -my-1.5"
                   >
                     ×
                   </button>
@@ -1336,7 +1403,7 @@ export default function SetupPage() {
           <button
             type="button"
             onClick={() => setRrNames((prev) => [...prev, ""])}
-            className="mt-2 inline-block text-xs text-white/60 underline underline-offset-4 hover:text-white/80 py-2.5 px-1 -mx-1"
+            className="mt-2 inline-block text-xs text-white/85 underline underline-offset-4 hover:text-white/80 py-2.5 px-1 -mx-1"
           >
             + Add {entrantLabel.toLowerCase()}
           </button>
@@ -1349,18 +1416,19 @@ export default function SetupPage() {
               clamped the count up to its minimum before doing the arithmetic,
               so four teams were confidently promised the nine matches of six,
               in the ordinary grey, and the refusal only arrived on Start. */}
-          <p className={`text-xs mt-3 ${describeField(format, amPlayerCount).ok ? "text-white/40" : "text-live"}`}>
+          <p className={`text-sm mt-3 ${describeField(format, amPlayerCount).ok ? "text-white/85" : "text-live"}`}>
             {describeField(format, amPlayerCount).message}
           </p>
+          {regroupButton}
           {duplicateNames.length > 0 && (
-            <p className="text-gold/80 text-xs mt-2">
+            <p className="text-gold text-xs mt-2">
               {duplicateNames.join(", ")} {duplicateNames.length === 1 ? "is" : "are"} entered twice. If that is the same person playing two
               slots, carry on. If they are two different people, give one a surname — the club record matches on the name, so otherwise
               one of them loses the night.
             </p>
           )}
           {strengthStacked && (
-            <p className="text-gold/80 text-xs mt-2">
+            <p className="text-gold text-xs mt-2">
               This list is in strength order, and this format takes the first half as one side and the rest as the other — so every strong
               player would land together. Shuffle the halves before starting.
             </p>
@@ -1371,7 +1439,7 @@ export default function SetupPage() {
       {americano && (
         <section className="mb-6">
           <h2 className="font-display uppercase text-lg text-white/80 mb-1">Rounds</h2>
-          <p className="text-white/40 text-xs mb-3">
+          <p className="text-white/70 text-xs mb-3">
             {mixedTeam
               ? `How many times you change partner within your team.${
                   isValidMixedTeamField(amPlayerCount)
@@ -1432,344 +1500,49 @@ export default function SetupPage() {
             </p>
           )}
 
-          {mtPreview && (
-            <div className="mt-4 rounded-xl border border-court-line bg-court-panel p-4">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
-                <p className="font-display uppercase text-sm text-gold">The two teams, split in halves</p>
-                <p className="text-white/40 text-xs">
-                  {mtPreview.matches.length} matches ·{" "}
-                  {mtPreview.quality.repeatedPartnerships === 0
-                    ? "nobody repeats a partner"
-                    : `${mtPreview.quality.repeatedPartnerships} repeated partner${
-                        mtPreview.quality.repeatedPartnerships === 1 ? "" : "s"
-                      }`}
-                </p>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-2 mb-3">
-                {[0, 1].map((t) => (
-                  <div key={t} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p className="font-display uppercase text-[10px] tracking-[0.25em] text-gold mb-1">{teamName(t + 1)}</p>
-                    {[0, 1].map((h) => (
-                      <div key={h} className="mb-1 last:mb-0">
-                        <p className="text-white/30 text-[10px] uppercase tracking-widest">Half {h + 1}</p>
-                        {mtPreview.quarters[t * 2 + h].map((n) => (
-                          <p key={n} className="text-xs text-white/75 truncate py-0.5">
-                            {n}
+          {schedule && (
+            <details className="mt-4 rounded-xl border border-court-line bg-court-panel p-4">
+              <summary className="cursor-pointer text-sm">
+                <span className="font-display uppercase text-gold">Every round</span>
+                <span className="text-white/80">
+                  {" "}
+                  · {schedule.matches.length} matches{schedule.each ? ` · ${schedule.each}` : ""} ·{" "}
+                  {schedule.repeated === 0 ? "nobody repeats a partner" : `${schedule.repeated} repeated partner${schedule.repeated === 1 ? "" : "s"}`}
+                </span>
+              </summary>
+              <div className="grid gap-2 mt-3">
+                {Array.from({ length: effectiveRounds }, (_, r) => {
+                  const nameOf = (i: number) => drawOrder[i] ?? `#${i + 1}`;
+                  const sitting = schedule.sitOuts[r] ?? [];
+                  return (
+                    <div key={r} className="rounded-lg bg-court-panel2 px-3 py-2">
+                      <p className="font-display uppercase text-sm text-white/80 mb-1">Round {r + 1}</p>
+                      {schedule.matches
+                        .filter((m) => m.round === r + 1)
+                        .map((m) => (
+                          <p key={m.posIndex} className="text-sm text-white/90 py-0.5">
+                            {nameOf(m.team1[0])} &amp; {nameOf(m.team1[1])}
+                            <span className="text-white/75 mx-1.5">v</span>
+                            {nameOf(m.team2[0])} &amp; {nameOf(m.team2[1])}
                           </p>
                         ))}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-              <div className="grid gap-2 max-h-56 overflow-y-auto pr-1">
-                {Array.from({ length: effectiveRounds }, (_, r) => (
-                  <div key={r} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p className="font-display uppercase text-[10px] tracking-[0.25em] text-white/35 mb-1">Round {r + 1}</p>
-                    {mtPreview.matches
-                      .filter((m) => m.round === r + 1)
-                      .map((m) => (
-                        <p key={m.posIndex} className="text-xs text-white/75 truncate py-0.5">
-                          {mtPreview.names[m.team1[0]]} &amp; {mtPreview.names[m.team1[1]]}
-                          <span className="text-white/30 mx-1.5">vs</span>
-                          {mtPreview.names[m.team2[0]]} &amp; {mtPreview.names[m.team2[1]]}
-                        </p>
-                      ))}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {maGroups && (
-            <div className="mt-4 rounded-xl border border-court-line bg-court-panel p-4">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
-                <p className="font-display uppercase text-sm text-gold">The two groups</p>
-                <p className="text-white/40 text-xs">Ranked separately · partners drawn from everyone</p>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-2">
-                {maGroups.map((members, i) => (
-                  <div key={i} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p className="font-display uppercase text-[10px] tracking-[0.25em] text-gold mb-1">
-                      {mixicanoGroupName(i + 1)}
-                    </p>
-                    {members.map((n) => (
-                      <p key={n} className="text-xs text-white/75 truncate py-0.5">
-                        {n}
-                      </p>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {mmPreview && (
-            <div className="mt-4 rounded-xl border border-court-line bg-court-panel p-4">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
-                <p className="font-display uppercase text-sm text-gold">Round 1</p>
-                <p className="text-white/40 text-xs">Drawn from the order below · later rounds follow the table</p>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-2 mb-3">
-                {mmPreview.groups.map((members, i) => (
-                  <div key={i} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p className="font-display uppercase text-[10px] tracking-[0.25em] text-gold mb-1">
-                      {mixicanoGroupName(i + 1)}
-                    </p>
-                    {members.map((n) => (
-                      <p key={n} className="text-xs text-white/75 truncate py-0.5">
-                        {n}
-                      </p>
-                    ))}
-                  </div>
-                ))}
-              </div>
-              <div className="grid gap-2">
-                {mmPreview.round.map((m) => (
-                  <div key={m.posIndex} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p className="font-display uppercase text-[10px] tracking-[0.25em] text-white/35 mb-1">
-                      {m.posIndex === 0 ? "Top court" : `Court ${m.posIndex + 1}`}
-                    </p>
-                    <p className="text-xs text-white/75 truncate">
-                      {mmPreview.names[m.team1[0]]} &amp; {mmPreview.names[m.team1[1]]}
-                      <span className="text-white/30 mx-1.5">vs</span>
-                      {mmPreview.names[m.team2[0]]} &amp; {mmPreview.names[m.team2[1]]}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {wcPreview && (
-            <div className="mt-4 rounded-xl border border-court-line bg-court-panel p-4">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
-                <p className="font-display uppercase text-sm text-gold">The opening match</p>
-                <p className="text-white/40 text-xs">Winners stay on · losers go to the back</p>
-              </div>
-              <div className="rounded-lg bg-court-panel2 px-3 py-2 mb-2">
-                <p className="text-xs text-white/75 truncate">
-                  {wcPreview.team1[0]} &amp; {wcPreview.team1[1]}
-                  <span className="text-white/30 mx-1.5">vs</span>
-                  {wcPreview.team2[0]} &amp; {wcPreview.team2[1]}
-                </p>
-              </div>
-              <p className="font-display uppercase text-[10px] tracking-[0.25em] text-white/35 mb-1">
-                Waiting, in order
-              </p>
-              <p className="text-xs text-white/60">{wcPreview.queue.join(" · ")}</p>
-            </div>
-          )}
-
-          {mixPreview && (
-            <div className="mt-4 rounded-xl border border-court-line bg-court-panel p-4">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
-                <p className="font-display uppercase text-sm text-gold">The two groups</p>
-                <p className="text-white/40 text-xs">
-                  {mixPreview.matches.length} matches ·{" "}
-                  {mixPreview.quality.repeatedPartnerships === 0
-                    ? "nobody repeats a partner"
-                    : `${mixPreview.quality.repeatedPartnerships} repeated partner${
-                        mixPreview.quality.repeatedPartnerships === 1 ? "" : "s"
-                      }`}
-                </p>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-2 mb-3">
-                {mixPreview.groups.map((members, i) => (
-                  <div key={i} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p className="font-display uppercase text-[10px] tracking-[0.25em] text-gold mb-1">
-                      {mixicanoGroupName(i + 1)}
-                    </p>
-                    {members.map((n) => (
-                      <p key={n} className="text-xs text-white/75 truncate py-0.5">
-                        {n}
-                      </p>
-                    ))}
-                  </div>
-                ))}
-              </div>
-              <div className="grid gap-2 max-h-56 overflow-y-auto pr-1">
-                {Array.from({ length: effectiveRounds }, (_, r) => (
-                  <div key={r} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p className="font-display uppercase text-[10px] tracking-[0.25em] text-white/35 mb-1">Round {r + 1}</p>
-                    {mixPreview.matches
-                      .filter((m) => m.round === r + 1)
-                      .map((m) => (
-                        <p key={m.posIndex} className="text-xs text-white/75 truncate py-0.5">
-                          {mixPreview.names[m.team1[0]]} &amp; {mixPreview.names[m.team1[1]]}
-                          <span className="text-white/30 mx-1.5">vs</span>
-                          {mixPreview.names[m.team2[0]]} &amp; {mixPreview.names[m.team2[1]]}
-                        </p>
-                      ))}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {taPreview && (
-            <div className="mt-4 rounded-xl border border-court-line bg-court-panel p-4">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
-                <p className="font-display uppercase text-sm text-gold">The two teams</p>
-                <p className="text-white/40 text-xs">
-                  {taPreview.matches.length} matches ·{" "}
-                  {taPreview.quality.repeatedPartnerships === 0
-                    ? "nobody repeats a team-mate"
-                    : `${taPreview.quality.repeatedPartnerships} repeated team-mate${
-                        taPreview.quality.repeatedPartnerships === 1 ? "" : "s"
-                      }`}
-                </p>
-              </div>
-              <div className="grid sm:grid-cols-2 gap-2 mb-3">
-                {taPreview.teams.map((members, i) => (
-                  <div key={i} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p className="font-display uppercase text-[10px] tracking-[0.25em] text-gold mb-1">{teamName(i + 1)}</p>
-                    {members.map((n) => (
-                      <p key={n} className="text-xs text-white/75 truncate py-0.5">
-                        {n}
-                      </p>
-                    ))}
-                  </div>
-                ))}
-              </div>
-              <div className="grid gap-2 max-h-56 overflow-y-auto pr-1">
-                {Array.from({ length: effectiveRounds }, (_, r) => (
-                  <div key={r} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p className="font-display uppercase text-[10px] tracking-[0.25em] text-white/35 mb-1">Round {r + 1}</p>
-                    {taPreview.matches
-                      .filter((m) => m.round === r + 1)
-                      .map((m) => (
-                        <p key={m.posIndex} className="text-xs text-white/75 truncate py-0.5">
-                          {taPreview.names[m.team1[0]]} &amp; {taPreview.names[m.team1[1]]}
-                          <span className="text-white/30 mx-1.5">vs</span>
-                          {taPreview.names[m.team2[0]]} &amp; {taPreview.names[m.team2[1]]}
-                        </p>
-                      ))}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {kcPreview && (
-            <div className="mt-4 rounded-xl border border-court-line bg-court-panel p-4">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
-                <p className="font-display uppercase text-sm text-gold">Opening ladder</p>
-                <p className="text-white/40 text-xs">Winners move up · losers move down</p>
-              </div>
-              <div className="grid gap-2">
-                {kcPreview.rungs.map((r) => (
-                  <div key={r.level} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p
-                      className={`font-display uppercase text-[10px] tracking-[0.25em] mb-1 ${
-                        r.level === 0 ? "text-gold" : "text-white/35"
-                      }`}
-                    >
-                      {r.level === 0 ? "👑 " : ""}
-                      {courtLevelName(r.level)}
-                    </p>
-                    <p className="text-xs text-white/75 truncate">
-                      {kcPreview.names[r.team1[0]]} &amp; {kcPreview.names[r.team1[1]]}
-                      <span className="text-white/30 mx-1.5">vs</span>
-                      {kcPreview.names[r.team2[0]]} &amp; {kcPreview.names[r.team2[1]]}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {mxPreview && (
-            <div className="mt-4 rounded-xl border border-court-line bg-court-panel p-4">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
-                <p className="font-display uppercase text-sm text-gold">Round 1</p>
-                <p className="text-white/40 text-xs">Drawn from the order above · later rounds follow the table</p>
-              </div>
-              <div className="grid gap-2">
-                {mxPreview.pairs.map((p) => (
-                  <div key={p.posIndex} className="rounded-lg bg-court-panel2 px-3 py-2">
-                    <p className="font-display uppercase text-[10px] tracking-[0.25em] text-white/35 mb-1">
-                      {p.posIndex === 0 ? "Top four" : `Places ${p.posIndex * 4 + 1}–${p.posIndex * 4 + 4}`}
-                    </p>
-                    <p className="text-xs text-white/75 truncate">
-                      {mxPreview.names[p.team1[0]]} &amp; {mxPreview.names[p.team1[1]]}
-                      <span className="text-white/30 mx-1.5">vs</span>
-                      {mxPreview.names[p.team2[0]]} &amp; {mxPreview.names[p.team2[1]]}
-                    </p>
-                  </div>
-                ))}
-                {mxPreview.sitting.length > 0 && (
-                  <p className="text-[11px] text-white/45">Sitting out round 1: {mxPreview.sitting.join(", ")}</p>
-                )}
-              </div>
-            </div>
-          )}
-
-          {amPreview && (
-            <div className="mt-4 rounded-xl border border-court-line bg-court-panel p-4">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap mb-3">
-                <p className="font-display uppercase text-sm text-gold">Rotation preview</p>
-                <p className="text-white/40 text-xs">
-                  {amPreview.schedule.matches.length} matches ·{" "}
-                  {amPreview.quality.minMatches === amPreview.quality.maxMatches
-                    ? `${amPreview.quality.minMatches} each`
-                    : `${amPreview.quality.minMatches}–${amPreview.quality.maxMatches} each`}
-                  {amPreview.quality.repeatedPartnerships === 0
-                    ? " · nobody repeats a partner"
-                    : ` · ${amPreview.quality.repeatedPartnerships} repeated partnership${
-                        amPreview.quality.repeatedPartnerships === 1 ? "" : "s"
-                      }`}
-                </p>
-              </div>
-              <div className="grid gap-2 max-h-72 overflow-y-auto pr-1">
-                {Array.from({ length: effectiveRounds }, (_, r) => {
-                  const round = r + 1;
-                  const roundMatches = amPreview.schedule.matches.filter((m) => m.round === round);
-                  const sitting = amPreview.schedule.sitOuts[r] ?? [];
-                  const nameOf = (i: number) => rrNames.filter((n) => n.trim())[i]?.trim() ?? `#${i + 1}`;
-                  return (
-                    <div key={round} className="rounded-lg bg-court-panel2 px-3 py-2">
-                      <p className="font-display uppercase text-[10px] tracking-[0.25em] text-white/35 mb-1">Round {round}</p>
-                      {roundMatches.map((m) => (
-                        <p key={m.posIndex} className="text-xs text-white/75 truncate py-0.5">
-                          {nameOf(m.team1[0])} &amp; {nameOf(m.team1[1])}
-                          <span className="text-white/30 mx-1.5">vs</span>
-                          {nameOf(m.team2[0])} &amp; {nameOf(m.team2[1])}
-                        </p>
-                      ))}
-                      {sitting.length > 0 && (
-                        <p className="text-[11px] text-white/45 mt-0.5">Sitting out: {sitting.map(nameOf).join(", ")}</p>
-                      )}
+                      {sitting.length > 0 && <p className="text-sm text-white/80 mt-0.5">Sitting out: {sitting.map(nameOf).join(", ")}</p>}
                     </div>
                   );
                 })}
               </div>
-            </div>
+            </details>
           )}
         </section>
       )}
 
-      {format === "two-group" && groupPreview && (
+      {format === "two-group" && !validateField(format, amPlayerCount) && (
         <section className="mb-6">
-          <h2 className="font-display uppercase text-sm text-white/50 mb-2">Group preview</h2>
-          <div className="grid sm:grid-cols-2 gap-2">
-            {(["Group A", "Group B"] as const).map((label, gi) => (
-              <div key={label} className="rounded-xl border border-court-line bg-court-panel p-3">
-                <p className="font-display uppercase text-xs text-gold mb-2">{label}</p>
-                {groupPreview[gi].map((n) => (
-                  <p key={n} className="text-sm text-white/80 truncate py-0.5">
-                    {n}
-                  </p>
-                ))}
-              </div>
-            ))}
-          </div>
-
           <label className="flex items-start gap-3 mt-3 rounded-xl border border-court-line bg-court-panel p-3 cursor-pointer">
             <input type="checkbox" checked={thirdPlace} onChange={(e) => setThirdPlace(e.target.checked)} className="mt-1" />
             <span>
               <span className="font-display uppercase text-sm">Play a third-place match</span>
-              <span className="block text-white/50 text-xs mt-0.5">
+              <span className="block text-white/80 text-xs mt-0.5">
                 The two beaten semifinalists meet to settle third and fourth — one extra match, on court after the semifinals. Without it
                 they share the places behind the finalists, because nothing separates them.
               </span>
@@ -1778,29 +1551,22 @@ export default function SetupPage() {
         </section>
       )}
 
-      {format === "compass" && (previewPairs || preview.error) && (
+      {format === "compass" && preview.error && (
+        <p className="mb-6 text-live text-sm rounded-lg border border-live/40 bg-court-panel px-3 py-2.5">{preview.error}</p>
+      )}
+
+      {drawOrder.length > 1 && !validateField(format, drawOrder.length) && (
         <section className="mb-6">
-          <h2 className="font-display uppercase text-sm text-white/50 mb-2">East Round of 16 preview</h2>
-          {preview.error ? (
-            <p className="text-live text-xs rounded-lg border border-live/40 bg-court-panel px-3 py-2.5">{preview.error}</p>
-          ) : (
-            <div className="grid sm:grid-cols-2 gap-1.5">
-              {previewPairs!.map((p, i) => (
-                <div key={i} className="flex items-center gap-2 rounded-lg border border-court-line bg-court-panel px-3 py-2 text-sm">
-                  <span className="text-white/30 font-mono text-xs w-6">M{i + 1}</span>
-                  <span className="truncate">{p[0]}</span>
-                  <span className="text-white/30 text-xs">vs</span>
-                  <span className="truncate">{p[1]}</span>
-                </div>
-              ))}
-            </div>
-          )}
+          <h2 className="font-display uppercase text-lg text-white/80 mb-1">
+            {format === "two-group" ? "The groups" : "The first matches"}
+          </h2>
+          <OpeningDraw format={format} names={drawOrder} onTrade={tradePlaces} />
         </section>
       )}
 
       <section className="mb-6">
         <h2 className="font-display uppercase text-lg text-white/80 mb-1">Match format</h2>
-        <p className="text-white/40 text-xs mb-3">
+        <p className="text-white/70 text-xs mb-3">
           {americano
             ? "Picking a rotating format sets a short points race, because that is how these are normally played — but sets and games work just as well. Choose one below and the best-of options appear."
             : "How each individual match is scored."}
@@ -1820,7 +1586,7 @@ export default function SetupPage() {
                     type="button"
                     onClick={() => setBestOfSets(n)}
                     className={`rounded-xl px-4 py-2.5 font-display text-sm border ${
-                      bestOfSets === n ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/60"
+                      bestOfSets === n ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/85"
                     }`}
                   >
                     Best of {n}
@@ -1837,7 +1603,7 @@ export default function SetupPage() {
 
             <div>
               <p className="font-display uppercase text-sm text-white/80 mb-2">Games in a set</p>
-              <p className="text-white/40 text-xs mb-2">
+              <p className="text-white/70 text-xs mb-2">
                 Six is a normal set. Four is the short set a club evening usually has room for, and eight or nine is a pro set played as
                 one long set. Whatever you pick, two clear games take it and a tiebreak decides {gamesPerSet}-{gamesPerSet}.
               </p>
@@ -1849,7 +1615,7 @@ export default function SetupPage() {
                 min={2}
                 max={9}
               />
-              <p className="text-white/40 text-xs mt-2">
+              <p className="text-white/70 text-xs mt-2">
                 {matchFormatLabel(bestOfSets, { tiebreakMode, gamesPerSet, goldenPoint })} — a typical score would be{" "}
                 {gamesPerSet}-{Math.max(0, gamesPerSet - 2)}
                 {bestOfSets > 1 ? `, ${gamesPerSet}-${Math.max(0, gamesPerSet - 4)}` : ""}.
@@ -1878,7 +1644,7 @@ export default function SetupPage() {
                     }`}
                   >
                     <p className="font-display uppercase text-sm mb-1">{opt.title}</p>
-                    <p className="text-white/45 text-xs leading-relaxed">{opt.desc}</p>
+                    <p className="text-white/70 text-xs leading-relaxed">{opt.desc}</p>
                   </button>
                 ))}
               </div>
@@ -1905,7 +1671,7 @@ export default function SetupPage() {
               }`}
             >
               <p className="font-display uppercase text-sm mb-1">{opt.title}</p>
-              <p className="text-white/50 text-xs leading-relaxed">{opt.desc}</p>
+              <p className="text-white/80 text-xs leading-relaxed">{opt.desc}</p>
             </button>
           ))}
         </div>
@@ -1926,7 +1692,7 @@ export default function SetupPage() {
                 min={4}
                 max={99}
               />
-              <p className="text-white/40 text-xs mt-2">
+              <p className="text-white/70 text-xs mt-2">
                 {tiebreakMode === "race-to-16"
                   ? raceWinBy === 2
                     ? `First side to ${raceTarget} AND two clear takes the match.`
@@ -1960,7 +1726,7 @@ export default function SetupPage() {
                       }`}
                     >
                       <p className="font-display uppercase text-sm mb-1">{opt.title}</p>
-                      <p className="text-white/45 text-xs leading-relaxed">{opt.desc}</p>
+                      <p className="text-white/70 text-xs leading-relaxed">{opt.desc}</p>
                     </button>
                   ))}
                 </div>
@@ -1978,7 +1744,7 @@ export default function SetupPage() {
                 max={10}
                 chipLabel={(n) => `${n} pts`}
               />
-              <p className="text-white/40 text-xs mt-2">
+              <p className="text-white/70 text-xs mt-2">
                 Each side serves {serveEvery} point{serveEvery === 1 ? "" : "s"} in a row, then it changes hands. The TVs and coach phones
                 show whose serve it is and how many serves are left.
               </p>
@@ -1989,7 +1755,7 @@ export default function SetupPage() {
 
       <section className="mb-6">
         <h2 className="font-display uppercase text-lg text-white/80 mb-1">Courts in use</h2>
-        <p className="text-white/40 text-xs mb-3">Tap the court numbers you actually have available tonight.</p>
+        <p className="text-white/70 text-xs mb-3">Tap the court numbers you actually have available tonight.</p>
         <div className="grid grid-cols-6 gap-2">
           {[1, 2, 3, 4, 5, 6].map((n) => {
             const on = courtIds.includes(n);
@@ -1999,7 +1765,7 @@ export default function SetupPage() {
                 type="button"
                 onClick={() => setCourtIds((prev) => (on ? prev.filter((c) => c !== n) : [...prev, n].sort((a, b) => a - b)))}
                 className={`rounded-xl py-4 font-display text-lg border ${
-                  on ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/50"
+                  on ? "bg-gold text-court-bg border-gold font-bold" : "border-court-line text-white/80"
                 }`}
               >
                 {n}
@@ -2007,7 +1773,7 @@ export default function SetupPage() {
             );
           })}
         </div>
-        <p className={`text-xs mt-2 ${courtIds.length ? "text-white/40" : "text-live"}`}>
+        <p className={`text-xs mt-2 ${courtIds.length ? "text-white/70" : "text-live"}`}>
           {courtIds.length
             ? `${courtIds.length} court${courtIds.length > 1 ? "s" : ""}: ${courtIds.map((c) => `Court ${c}`).join(", ")} — matches fill these automatically.`
             : "Pick at least one court."}
@@ -2018,13 +1784,13 @@ export default function SetupPage() {
             unused all evening rather than merely quiet between matches. Said
             here, while it is still one tap to fix. */}
         {emptyCourtNote && (
-          <p className="text-xs mt-2 text-gold/80">{emptyCourtNote}</p>
+          <p className="text-xs mt-2 text-gold">{emptyCourtNote}</p>
         )}
       </section>
 
       <section className="mb-8">
         <h2 className="font-display uppercase text-lg text-white/80 mb-1">PINs</h2>
-        <p className="text-white/40 text-xs mb-3">
+        <p className="text-white/70 text-xs mb-3">
           Two different jobs, so they are two different PINs. Every coach needs the first one; only you need the second.
         </p>
 
@@ -2037,7 +1803,7 @@ export default function SetupPage() {
             inputMode="numeric"
             className="mt-1 w-full bg-court-panel2 border border-court-line rounded-lg px-3 py-3 text-sm outline-none focus:ring-2 ring-gold/50"
           />
-          <span className="block text-white/40 text-xs mt-1.5">
+          <span className="block text-white/70 text-xs mt-1.5">
             Coaches enter this once to unlock the scorer and TV control, and it is required to submit results.
             Spectators who open the URL from the TV just hit a lock screen.
           </span>
@@ -2056,7 +1822,7 @@ export default function SetupPage() {
             inputMode="numeric"
             className="mt-1 w-full bg-court-panel2 border border-gold/30 rounded-lg px-3 py-3 text-sm outline-none focus:ring-2 ring-gold/50"
           />
-          <span className="block text-white/40 text-xs mt-1.5">
+          <span className="block text-white/70 text-xs mt-1.5">
             Starts and wipes events, and saves entrant lists. Keep it to yourself — a coach with the PIN above can
             score, but cannot erase the draw. On a brand-new app, whatever you type here becomes the organiser PIN.
           </span>
@@ -2079,7 +1845,7 @@ export default function SetupPage() {
             if (!open) setNewOrgPin("");
           }}
         >
-          <summary className="text-white/35 text-xs cursor-pointer">Change the organiser PIN</summary>
+          <summary className="text-white/85 text-sm cursor-pointer">Change the organiser PIN</summary>
           <input
             value={newOrgPin}
             onChange={(e) => setNewOrgPin(e.target.value)}
@@ -2087,12 +1853,12 @@ export default function SetupPage() {
             inputMode="numeric"
             className="mt-2 w-full bg-court-panel2 border border-court-line rounded-lg px-3 py-2.5 text-sm outline-none focus:ring-2 ring-gold/50"
           />
-          <span className="block text-white/35 text-xs mt-1.5">
+          <span className="block text-white/85 text-sm mt-1.5">
             Enter the current one above and the new one here; it changes when the draw starts. If it is ever
             forgotten, set ORGANISER_PIN on the host to get back in.
           </span>
           {newOrgPin.trim().length > 0 && (
-            <span className="block text-gold/80 text-xs mt-1.5">
+            <span className="block text-gold text-xs mt-1.5">
               On Start, the organiser PIN becomes <span className="font-mono font-bold">{newOrgPin.trim()}</span>. Close this section to
               leave it as it is.
             </span>

@@ -52,7 +52,7 @@ function ServePips({ left, total, size }: { left: number; total: number; size: s
 export function ServeBadge({
   serve,
   slot,
-  size = "clamp(0.55rem, 1.1vw, 1.1rem)",
+  size = "clamp(0.75rem, 1.49vw, 1.49rem)",
   ballSize = 22,
   showPips = true,
 }: {
@@ -145,8 +145,8 @@ export function ServeHandover({ name }: { name: string }) {
 
         <span className="flex flex-col leading-tight">
           <span
-            className="font-display uppercase tracking-[0.42em] text-gold/80"
-            style={{ fontSize: "clamp(0.5rem, 1vw, 1rem)" }}
+            className="font-display uppercase tracking-[0.42em] text-gold"
+            style={{ fontSize: "clamp(0.75rem, 1.35vw, 1.35rem)" }}
           >
             Change of serve
           </span>

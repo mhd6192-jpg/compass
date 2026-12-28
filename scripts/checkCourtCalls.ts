@@ -19,7 +19,7 @@
 // invisible to the gating that decides when the next round may open.
 //
 // RESTART `npm run dev:db` BEFORE EACH RUN.
-const DEV_DB = "postgresql://postgres:postgres@127.0.0.1:5433/postgres?connection_limit=1";
+const DEV_DB = `postgresql://postgres:postgres@127.0.0.1:${process.env.DEV_DB_PORT || 5433}/postgres?connection_limit=1`;
 process.env.POSTGRES_PRISMA_URL = DEV_DB;
 process.env.POSTGRES_URL_NON_POOLING = DEV_DB;
 process.env.DATABASE_URL = DEV_DB;

@@ -12,7 +12,7 @@
 // retract the propagation, reopen the row, complete it the other way.
 //
 // RESTART `npm run dev:db` BEFORE EACH RUN.
-const DEV_DB = "postgresql://postgres:postgres@127.0.0.1:5433/postgres?connection_limit=1";
+const DEV_DB = `postgresql://postgres:postgres@127.0.0.1:${process.env.DEV_DB_PORT || 5433}/postgres?connection_limit=1`;
 process.env.POSTGRES_PRISMA_URL = DEV_DB;
 process.env.POSTGRES_URL_NON_POOLING = DEV_DB;
 process.env.DATABASE_URL = DEV_DB;
@@ -29,6 +29,7 @@ async function main() {
   const { prisma } = await import("../src/lib/db");
   const { seedTournament } = await import("../src/lib/bracket/seed");
   const { forceEndMatch, scorePoint } = await import("../src/lib/bracket/routing");
+  const { undoLastPoint } = await import("../src/lib/bracket/routing");
 
   const wipe = async () => {
     await prisma.pointEvent.deleteMany({});
@@ -106,6 +107,25 @@ async function main() {
   const otherRow = await prisma.match.findUniqueOrThrow({ where: { id: other.id } });
   check("a retirement can be corrected as well", otherRow.winnerId === other.player2Id, String(otherRow.winnerId));
   check("...and the points played are still there", (await prisma.pointEvent.count({ where: { matchId: other.id } })) === 2);
+
+  // --- taking a forced end back altogether -----------------------------------
+  // The player was only late, or the wrong court was ended. Naming the other
+  // side is no help: neither of them has won.
+  await undoLastPoint(prisma, m.id, undefined, true);
+  row = await prisma.match.findUniqueOrThrow({ where: { id: m.id } });
+  check("a walkover can be taken back to a match nobody has played", row.status !== "completed" && row.winnerId === null && !row.forcedEnd, row.status);
+  const emptied = await prisma.match.findUniqueOrThrow({ where: { id: m.feedWinnerMatchId! } });
+  check("...and nobody is in the next round because of it", (m.feedWinnerSlot === 1 ? emptied.player1Id : emptied.player2Id) === null);
+
+  await undoLastPoint(prisma, other.id, undefined, true);
+  const back = await prisma.match.findUniqueOrThrow({ where: { id: other.id } });
+  check("a retirement taken back is a match again", back.status !== "completed" && back.winnerId === null, back.status);
+  const kept = () => prisma.pointEvent.count({ where: { matchId: other.id } });
+  check("...with every point that was played still on it", (await kept()) === 2, String(await kept()));
+
+  // The phone sends the request again when the reply is lost.
+  await undoLastPoint(prisma, other.id, undefined, true);
+  check("asking twice does not take a point off as well", (await kept()) === 2, String(await kept()));
 
   await prisma.$disconnect();
   console.log(failures ? `\n${failures} CHECK(S) FAILED` : "\nALL CHECKS PASSED");

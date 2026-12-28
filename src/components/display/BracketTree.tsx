@@ -25,16 +25,16 @@ function PlayerRow({ match, slot, size }: { match: MatchDTO; slot: 1 | 2; size: 
   const pt = live ? match.state.currentGame?.display[slot - 1] : null;
 
   return (
-    <div className={`flex items-center gap-1 ${size === "sm" ? "text-[11px]" : "text-xs"} leading-tight`}>
+    <div className={`flex items-center gap-1 ${size === "sm" ? "text-xs" : "text-xs"} leading-tight`}>
       <span
         className={`flex-1 min-w-0 truncate font-display uppercase ${
-          isWinner ? "text-gold font-bold" : isLoser ? "text-white/30" : player ? "text-white/80" : "text-white/25 italic"
+          isWinner ? "text-gold font-bold" : isLoser ? "text-white/65" : player ? "text-white/80" : "text-white/55 italic"
         }`}
       >
         {player?.name ?? "TBD"}
       </span>
       {cells.map((c, idx) => (
-        <span key={idx} className="w-3 text-center font-mono text-white/45 tabular-nums shrink-0">
+        <span key={idx} className="w-3 text-center font-mono text-white/70 tabular-nums shrink-0">
           {c}
         </span>
       ))}
@@ -116,7 +116,7 @@ export default function BracketTree({
           {roundLabels.slice(0, totalRounds).map((label) => (
             <p
               key={label}
-              className={`${NODE_WIDTH[size]} text-center font-display uppercase tracking-widest text-[9px] ${style.text} opacity-80`}
+              className={`${NODE_WIDTH[size]} text-center font-display uppercase tracking-widest text-xs ${style.text} opacity-80`}
             >
               {label}
             </p>
@@ -129,7 +129,7 @@ export default function BracketTree({
           <>
             <span className={`w-4 h-px ${lineCls}`} />
             <div className="rounded-md border border-gold bg-gold/10 px-2.5 py-1.5">
-              <p className="text-[9px] uppercase tracking-widest text-gold/70 font-display">Champion</p>
+              <p className="text-xs uppercase tracking-widest text-gold/85 font-display">Champion</p>
               <p className="font-display font-bold uppercase text-gold text-sm whitespace-nowrap">🏆 {champion}</p>
             </div>
           </>

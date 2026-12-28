@@ -6,8 +6,14 @@ import { findDecider, standingsTables, type StandingsRow } from "@/lib/standings
 import { isRotatingPartners, tallyUnit, type MatchDTO } from "@/lib/types";
 import { formatSpec } from "@/lib/bracket/formats";
 
-const MAX_FONT = 30;
-const MIN_FONT = 9;
+const MIN_FONT = 11;
+/**
+ * How many letters wide a column has to be: the place, the numbers, and the
+ * longest name on tonight's list. Taken from the names rather than fixed at the
+ * worst case, because a table of short names was being drawn at two thirds of
+ * the size it had room for.
+ */
+const columnEms = (longestName: number) => Math.min(23, 12.5 + longestName * 0.6);
 
 /**
  * The size below which a row stops being information on a wall television.
@@ -21,8 +27,13 @@ const MIN_FONT = 9;
  *
  * So a field that cannot be shown at a readable size is shown a page at a time
  * instead, at a size that can actually be read from the far side of a court.
+ *
+ * A share of the screen rather than a number of pixels, because televisions do
+ * not agree on what a pixel is: the same set may call itself 1920 wide or 960.
  */
-const LEGIBLE_FONT = 14;
+const legibleFont = () => Math.max(MIN_FONT, Math.round(window.innerWidth / 72));
+/** Bigger than this and three names fill a wall. */
+const maxFont = () => Math.max(MIN_FONT, Math.round(window.innerWidth / 42));
 
 /** A page of one or two names would cycle faster than anybody can read it. */
 const MIN_ROWS_PER_PAGE = 4;
@@ -80,14 +91,14 @@ function Row({
       }`}
     >
       <span className="w-[1.6em] shrink-0 text-center" style={{ fontSize: "1.15em", lineHeight: 1 }}>
-        {podium ? podium.medal : <span className="text-white/35 font-display">{rank}</span>}
+        {podium ? podium.medal : <span className="text-white/65 font-display">{rank}</span>}
       </span>
 
       <span
         className={`flex-1 min-w-0 truncate font-display uppercase font-bold tracking-tight ${
-          podium ? podium.name : "text-white/85"
+          podium ? podium.name : "text-white"
         }`}
-        style={{ fontSize: "1.15em" }}
+        style={{ fontSize: "1.15em", lineHeight: 1.25 }}
       >
         {row.name}
       </span>
@@ -96,21 +107,21 @@ function Row({
         {pointsFirst && (
           <span className={`text-center font-bold ${podium ? podium.rank : "text-gold"}`} style={{ minWidth: "2.6em", fontSize: "1.15em" }}>
             {row.pointsFor}
-            <span className="text-white/30 text-[0.5em] uppercase tracking-widest ml-[0.25em]">{unit}</span>
+            <span className="text-white/75 text-[0.5em] uppercase ml-[0.25em]">{unit}</span>
           </span>
         )}
-        <span className={`text-center ${pointsFirst ? "text-white/55" : podium ? podium.rank : "text-white/80"}`} style={{ minWidth: "1.6em" }}>
+        <span className={`text-center ${pointsFirst ? "text-white/80" : podium ? podium.rank : "text-white/80"}`} style={{ minWidth: "1.6em" }}>
           {row.won}
-          <span className="text-white/30 text-[0.55em] uppercase tracking-widest ml-[0.25em]">W</span>
+          <span className="text-white/75 text-[0.55em] uppercase ml-[0.25em]">W</span>
         </span>
-        <span className="text-center text-white/55" style={{ minWidth: "1.6em" }}>
+        <span className="text-center text-white/80" style={{ minWidth: "1.6em" }}>
           {row.lost}
-          <span className="text-white/25 text-[0.55em] uppercase tracking-widest ml-[0.25em]">L</span>
+          <span className="text-white/75 text-[0.55em] uppercase ml-[0.25em]">L</span>
         </span>
         {!pointsFirst && (
           <span className="text-center text-white/70" style={{ minWidth: "2.6em" }}>
             {row.pointsFor}
-            <span className="text-white/25 text-[0.55em] uppercase tracking-widest ml-[0.25em]">{unit}</span>
+            <span className="text-white/75 text-[0.55em] uppercase ml-[0.25em]">{unit}</span>
           </span>
         )}
       </span>
@@ -154,8 +165,11 @@ export default function V3Standings({
   // The longest table decides the paging: the others are shorter and simply run
   // out earlier. A team format's two tables therefore turn together.
   const longest = tables.reduce((n, t) => Math.max(n, t.rows.length), 0);
+  const longestName = tables.reduce((n, t) => t.rows.reduce((m, r) => Math.max(m, r.name.length), n), 0);
   const [perPage, setPerPage] = useState(longest);
   const [page, setPage] = useState(0);
+  /** One long table on a wide wall runs in two columns, at nearly twice the size. */
+  const [split, setSplit] = useState(1);
 
   const roster = tables.map((t) => `${t.key}:${t.rows.map((r) => r.name).join("|")}`).join("//");
   useLayoutEffect(() => {
@@ -173,15 +187,13 @@ export default function V3Standings({
      */
     const metrics = (px: number) => {
       list.style.fontSize = `${px}px`;
-      const rows = list.querySelectorAll("[data-row]");
-      const first = rows[0] as HTMLElement | undefined;
+      const first = list.querySelector<HTMLElement>("[data-row]");
       if (!first) return null;
       const gap = 0.35 * px; // gap-[0.35em] between rows
-      const step = first.offsetHeight + gap;
-      // Anything in the box that is not a row — a group label on a two-table
-      // draw — still has to be paid for out of the same height.
-      const overhead = Math.max(0, list.offsetHeight - (rows.length * step - gap));
-      return { step, gap, overhead };
+      // A group label on a two-table draw still has to be paid for out of the
+      // same height.
+      const label = list.querySelector<HTMLElement>("[data-label]");
+      return { step: first.offsetHeight + gap, gap, overhead: label ? label.offsetHeight + 0.15 * px + gap : 0 };
     };
 
     /** Largest size in [lo, hi] that satisfies `fits`, or null if none does. */
@@ -210,11 +222,18 @@ export default function V3Standings({
         return usable <= 0 ? 1 : Math.max(1, Math.floor((usable + m.gap) / m.step));
       };
 
+      const LEGIBLE_FONT = legibleFont();
+      const ems = columnEms(longestName);
+      const across = (cols: number) => Math.min(maxFont(), Math.floor(box.clientWidth / (cols * ems)));
+      const wholeAt = (cols: number) => largest(MIN_FONT, across(cols), (px) => roomFor(px) >= Math.ceil(longest / cols)) ?? 0;
+
       // The whole field at a readable size is the answer whenever it exists,
       // and it is the common case — a club night of eight lands here.
-      const whole = largest(MIN_FONT, MAX_FONT, (px) => roomFor(px) >= longest);
-      if (whole !== null && whole >= LEGIBLE_FONT) {
-        list.style.fontSize = `${whole}px`;
+      const one = wholeAt(tables.length);
+      const two = tables.length === 1 && longest > 3 ? wholeAt(2) : 0;
+      if (Math.max(one, two) >= LEGIBLE_FONT) {
+        list.style.fontSize = `${Math.max(one, two)}px`;
+        setSplit(two > one ? 2 : 1);
         setPerPage(longest);
         return;
       }
@@ -224,21 +243,27 @@ export default function V3Standings({
       // readable size exactly, not above it. Bigger text would mean fewer names
       // per page and more pages to sit through, and the person watching is
       // looking for their own name: they find it sooner on a fuller page.
+      const cols = tables.length === 1 && across(2) >= LEGIBLE_FONT ? 2 : 1;
       let size = LEGIBLE_FONT;
-      if (roomFor(size) < MIN_ROWS_PER_PAGE) {
+      if (roomFor(size) * cols < MIN_ROWS_PER_PAGE) {
         // A panel too short for a worthwhile page even at the readable size
         // takes the largest size that does fit one, and failing that the
         // smallest size there is — but it still pages rather than clips.
-        size = largest(MIN_FONT, LEGIBLE_FONT, (px) => roomFor(px) >= MIN_ROWS_PER_PAGE) ?? MIN_FONT;
+        size = largest(MIN_FONT, LEGIBLE_FONT, (px) => roomFor(px) * cols >= MIN_ROWS_PER_PAGE) ?? MIN_FONT;
       }
-      const fits = Math.max(1, Math.min(longest, roomFor(size)));
-      list.style.fontSize = `${size}px`;
+      setSplit(cols);
+      const fits = Math.max(1, Math.min(longest, roomFor(size) * cols));
       // Level pages. Five names in a box that holds four used to turn as
       // "1–4 of 5" and then "5–5 of 5": one name alone in an empty panel for
       // eight seconds, which reads as the table having broken. Spread across
       // the same number of pages evenly, it is 3 and 2.
       const pageCount = Math.ceil(longest / fits);
-      setPerPage(Math.ceil(longest / pageCount));
+      const each = Math.ceil(longest / pageCount);
+      setPerPage(each);
+      // Levelling the pages leaves room at the bottom of each one, and that room
+      // is worth more as bigger names than as an empty strip.
+      const grown = largest(size, across(cols * tables.length), (px) => roomFor(px) * cols >= each);
+      list.style.fontSize = `${grown ?? size}px`;
     };
 
     measure();
@@ -249,7 +274,7 @@ export default function V3Standings({
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [roster, longest]);
+  }, [roster, longest, longestName, tables.length]);
 
   const pages = perPage > 0 ? Math.ceil(longest / perPage) : 1;
 
@@ -270,6 +295,18 @@ export default function V3Standings({
 
   const from = pages > 1 ? page * perPage : 0;
   const shown = pages > 1 ? perPage : longest;
+  const columns = tables.flatMap((table) => {
+    const rows = table.rows.slice(from, from + shown).map((row, i) => ({ row, rank: from + i + 1 }));
+    const ranked = table.rows.some((r) => r.won + r.lost > 0);
+    const cols = tables.length === 1 ? split : 1;
+    const each = Math.ceil(rows.length / cols);
+    return Array.from({ length: cols }, (_, c) => ({
+      key: `${table.key}-${c}`,
+      label: table.label,
+      ranked,
+      rows: rows.slice(c * each, (c + 1) * each),
+    }));
+  });
 
   return (
     <div className="rounded-2xl border border-white/10 bg-court-panel/80 px-[1.6vw] py-[1.4vh] flex-1 min-h-0 flex flex-col overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
@@ -278,8 +315,8 @@ export default function V3Standings({
           {title}
         </h2>
         <p
-          className="text-white/40 uppercase tracking-wide text-right"
-          style={{ fontSize: "clamp(0.55rem, 1vw, 1rem)" }}
+          className="text-white/70 uppercase tracking-wide text-right"
+          style={{ fontSize: "clamp(0.75rem, 1.35vw, 1.35rem)" }}
         >
           {/* A paging table says which slice is on screen. Without it the panel
               looks like the whole table and quietly ends at whoever fits. */}
@@ -288,7 +325,7 @@ export default function V3Standings({
               <span className="text-gold">
                 {from + 1}–{Math.min(from + shown, longest)} of {longest}
               </span>
-              <span className="mx-[0.6em] text-white/20">·</span>
+              <span className="mx-[0.6em] text-white/55">·</span>
             </>
           ) : null}
           {subtitle ?? standingsSubtitle}
@@ -296,20 +333,20 @@ export default function V3Standings({
       </div>
 
       <div ref={boxRef} className="flex-1 min-h-0">
-        <div ref={listRef} className={`flex gap-[1.2em] ${tables.length > 1 ? "flex-row" : "flex-col"}`}>
-          {tables.map((table) => (
-            <div key={table.key} className="flex-1 min-w-0 flex flex-col gap-[0.35em]">
-              {table.label && (
-                <p className="font-display uppercase tracking-[0.25em] text-white/45 mb-[0.15em]" style={{ fontSize: "0.7em" }}>
-                  {table.label}
+        <div ref={listRef} className="flex flex-row gap-[1em]">
+          {columns.map((column) => (
+            <div key={column.key} className="flex-1 min-w-0 flex flex-col gap-[0.35em]">
+              {column.label && (
+                <p data-label className="font-display uppercase tracking-[0.1em] text-gold mb-[0.15em]" style={{ fontSize: "0.8em", lineHeight: 1.2 }}>
+                  {column.label}
                 </p>
               )}
-              {table.rows.slice(from, from + shown).map((row, i) => (
+              {column.rows.map(({ row, rank }) => (
                 <Row
                   key={row.id}
                   row={row}
-                  rank={from + i + 1}
-                  ranked={table.rows.some((r) => r.won + r.lost > 0)}
+                  rank={rank}
+                  ranked={column.ranked}
                   pointsFirst={isRotatingPartners(format)}
                   unit={unit}
                 />

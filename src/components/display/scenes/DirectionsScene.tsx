@@ -9,7 +9,7 @@ function TreeBlock({ bracket, matches, roundLabels }: { bracket: BracketCode; ma
   const bm = matches.filter((m) => m.bracket === bracket);
   return (
     <div className="flex flex-col items-center gap-1.5">
-      <p className={`font-display uppercase tracking-[0.25em] text-[11px] ${style.text}`}>{BRACKET_LABELS[bracket]}</p>
+      <p className={`font-display uppercase tracking-[0.25em] text-xs ${style.text}`}>{BRACKET_LABELS[bracket]}</p>
       <BracketTree matches={bm} bracket={bracket} size="sm" roundLabels={roundLabels} />
     </div>
   );
@@ -22,7 +22,7 @@ function SingleFinal({ bracket, matches }: { bracket: BracketCode; matches: Matc
     m?.status === "completed" && m.winnerId ? (m.winnerId === m.player1?.id ? m.player1?.name : m.player2?.name) ?? null : null;
   return (
     <div className={`rounded-xl border p-2.5 flex flex-col gap-1.5 ${style.border} ${style.bg}`}>
-      <p className={`font-display uppercase tracking-[0.2em] text-[10px] ${style.text}`}>{BRACKET_LABELS[bracket]}</p>
+      <p className={`font-display uppercase tracking-[0.2em] text-xs ${style.text}`}>{BRACKET_LABELS[bracket]}</p>
       <BracketMatchNode match={m} size="sm" />
       {champion && <p className="text-gold font-display font-bold text-xs truncate">🏆 {champion}</p>}
     </div>

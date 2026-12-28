@@ -10,7 +10,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     const auth = await checkPin(req, "coach", body.pin);
     if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
     const expectedLastSeq = Number.isInteger(body.expectedLastSeq) && body.expectedLastSeq > 0 ? body.expectedLastSeq : undefined;
-    const { removed } = await undoLastPoint(prisma, params.id, expectedLastSeq);
+    const { removed } = await undoLastPoint(prisma, params.id, expectedLastSeq, body.reopen === true);
     await broadcastSnapshot();
     return NextResponse.json({ ok: true, removed });
   } catch (e) {

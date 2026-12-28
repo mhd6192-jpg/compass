@@ -48,20 +48,20 @@ const MEDAL: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
 function Table({ title, rows, unit }: { title: string; rows: Row[]; unit: string }) {
   return (
     <section className="mb-6">
-      <h2 className="font-display uppercase text-sm text-white/50 mb-2">{title}</h2>
+      <h2 className="font-display uppercase text-sm text-white/80 mb-2">{title}</h2>
       <div className="grid gap-1">
         {rows.map((r, i) => (
           <div key={r.id} className="flex items-center gap-3 rounded-lg border border-court-line bg-court-panel px-3 py-2">
             <span className="w-6 text-center shrink-0">
-              {MEDAL[i + 1] ?? <span className="text-white/45 text-sm font-mono">{i + 1}</span>}
+              {MEDAL[i + 1] ?? <span className="text-white/70 text-sm font-mono">{i + 1}</span>}
             </span>
             <span className="flex-1 min-w-0 truncate font-display uppercase text-sm">{r.name}</span>
             <span className="shrink-0 flex items-center gap-3 font-display tabular-nums text-sm">
               <span className="text-white/80">
                 {r.pointsFor}
-                <span className="text-white/30 text-[10px] uppercase ml-1">{unit}</span>
+                <span className="text-white/65 text-xs uppercase ml-1">{unit}</span>
               </span>
-              <span className="text-white/50 text-xs">
+              <span className="text-white/80 text-xs">
                 {r.won}W {r.lost}L
               </span>
             </span>
@@ -116,7 +116,7 @@ function ExportBar({ event }: { event: ArchivedEvent }) {
       </div>
       {fallback && (
         <div className="mt-2">
-          <p className="text-white/35 text-xs mb-1">Copy this:</p>
+          <p className="text-white/65 text-xs mb-1">Copy this:</p>
           <textarea
             readOnly
             value={fallback}
@@ -145,14 +145,14 @@ export default function ArchivedEventPage() {
   if (missing) {
     return (
       <main className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center">
-        <p className="text-white/50">That event is not in the history.</p>
+        <p className="text-white/80">That event is not in the history.</p>
         <Link href="/history" className="text-gold underline underline-offset-4 font-display uppercase">
           Back to past events
         </Link>
       </main>
     );
   }
-  if (!event) return <main className="min-h-screen flex items-center justify-center text-white/40">Loading…</main>;
+  if (!event) return <main className="min-h-screen flex items-center justify-center text-white/70">Loading…</main>;
 
   const played = new Date(event.endedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
@@ -162,7 +162,7 @@ export default function ArchivedEventPage() {
         <ClubLogo size={40} />
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold uppercase">{event.label}</h1>
-          <p className="text-white/45 mt-1 text-sm">
+          <p className="text-white/70 mt-1 text-sm">
             {event.formatName} · {event.scoring} · {event.entrants} entrants · {played}
           </p>
         </div>
@@ -175,7 +175,7 @@ export default function ArchivedEventPage() {
             <p key={a.place} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-0.5 min-w-0">
               <span>{MEDAL[a.place] ?? a.place}</span>
               <span className="font-display uppercase">{a.name}</span>
-              {a.detail && <span className="text-white/40 text-xs">{a.detail}</span>}
+              {a.detail && <span className="text-white/70 text-xs">{a.detail}</span>}
             </p>
           ))}
         </section>
@@ -187,25 +187,25 @@ export default function ArchivedEventPage() {
       {event.players && <Table title="Players" rows={event.players} unit={event.tallyUnit} />}
 
       <section className="mb-8">
-        <h2 className="font-display uppercase text-sm text-white/50 mb-2">Every match ({event.results.length})</h2>
+        <h2 className="font-display uppercase text-sm text-white/80 mb-2">Every match ({event.results.length})</h2>
         <div className="grid gap-1">
           {event.results.map((r, i) => (
             <div key={i} className="rounded-lg border border-court-line bg-court-panel px-3 py-2">
-              <p className="text-white/30 text-[10px] uppercase tracking-widest mb-0.5">{r.roundName}</p>
+              <p className="text-white/65 text-xs uppercase tracking-widest mb-0.5">{r.roundName}</p>
               <p className="text-sm flex items-baseline gap-2 flex-wrap">
-                <span className={r.winner === 1 ? "text-gold font-bold" : "text-white/60"}>{r.side1}</span>
-                <span className="text-white/25 text-xs">vs</span>
-                <span className={r.winner === 2 ? "text-gold font-bold" : "text-white/60"}>{r.side2}</span>
+                <span className={r.winner === 1 ? "text-gold font-bold" : "text-white/85"}>{r.side1}</span>
+                <span className="text-white/55 text-xs">vs</span>
+                <span className={r.winner === 2 ? "text-gold font-bold" : "text-white/85"}>{r.side2}</span>
                 <span className="text-white/70 font-display tabular-nums ml-auto">{r.score}</span>
               </p>
-              {r.endedEarly && <p className="text-white/35 text-[11px] mt-0.5">{r.endedEarly}</p>}
+              {r.endedEarly && <p className="text-white/65 text-xs mt-0.5">{r.endedEarly}</p>}
             </div>
           ))}
         </div>
       </section>
 
       <div className="no-print flex items-center justify-center gap-4 mb-8">
-        <Link href="/history" className="text-white/35 text-sm underline underline-offset-4">
+        <Link href="/history" className="text-white/85 text-sm underline underline-offset-4 inline-flex items-center min-h-[2.75rem]">
           All past events
         </Link>
       </div>
