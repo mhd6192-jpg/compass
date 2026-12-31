@@ -8,6 +8,21 @@ import { motion } from "framer-motion";
  * than whatever the platform emoji font decides.
  */
 export default function Trophy({ size = 220, animated = true }: { size?: number; animated?: boolean }) {
+  // Drawn once and used twice: as the gold itself, and as the edge the shine is
+  // cut to, since off the cup it is only a grey bar on a dark screen.
+  const cup = (
+    <>
+      {/* bowl */}
+      <path d="M30 20 H90 V46 C90 66 78 78 60 78 C42 78 30 66 30 46 Z" fill="url(#v2-cup-gold)" />
+      {/* rim */}
+      <rect x="26" y="15" width="68" height="9" rx="4.5" fill="url(#v2-cup-gold)" />
+      {/* stem + base */}
+      <rect x="55" y="78" width="10" height="14" fill="url(#v2-cup-gold)" />
+      <path d="M40 92 H80 L84 104 H36 Z" fill="url(#v2-cup-gold)" />
+      <rect x="30" y="104" width="60" height="9" rx="4" fill="url(#v2-cup-gold)" />
+    </>
+  );
+
   const body = (
     <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true" className="shrink-0 overflow-visible">
       <defs>
@@ -21,6 +36,7 @@ export default function Trophy({ size = 220, animated = true }: { size?: number;
           <stop offset="45%" stopColor="#ffffff" stopOpacity="0.75" />
           <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
         </linearGradient>
+        <clipPath id="v2-cup-edge">{cup}</clipPath>
       </defs>
 
       {/* handles */}
@@ -39,14 +55,7 @@ export default function Trophy({ size = 220, animated = true }: { size?: number;
         strokeLinecap="round"
       />
 
-      {/* bowl */}
-      <path d="M30 20 H90 V46 C90 66 78 78 60 78 C42 78 30 66 30 46 Z" fill="url(#v2-cup-gold)" />
-      {/* rim */}
-      <rect x="26" y="15" width="68" height="9" rx="4.5" fill="url(#v2-cup-gold)" />
-      {/* stem + base */}
-      <rect x="55" y="78" width="10" height="14" fill="url(#v2-cup-gold)" />
-      <path d="M40 92 H80 L84 104 H36 Z" fill="url(#v2-cup-gold)" />
-      <rect x="30" y="104" width="60" height="9" rx="4" fill="url(#v2-cup-gold)" />
+      {cup}
 
       {/* engraved star */}
       <path
@@ -55,17 +64,20 @@ export default function Trophy({ size = 220, animated = true }: { size?: number;
         opacity="0.45"
       />
 
-      {/* travelling shine */}
-      <motion.rect
-        x="-40"
-        y="10"
-        width="26"
-        height="105"
-        fill="url(#v2-cup-shine)"
-        animate={{ x: [-40, 130] }}
-        transition={{ duration: 2.6, repeat: Infinity, repeatDelay: 1.6, ease: "easeInOut" }}
-        style={{ mixBlendMode: "screen" }}
-      />
+      {/* Travelling shine. `attrX`, not `x`: framer-motion reads `x` as a transform
+          and never applied it to this shape, so the shine stood still. */}
+      <g clipPath="url(#v2-cup-edge)">
+        <motion.rect
+          y="10"
+          width="26"
+          height="105"
+          fill="url(#v2-cup-shine)"
+          initial={{ attrX: -40 }}
+          animate={{ attrX: 130 }}
+          transition={{ duration: 2.6, repeat: Infinity, repeatDelay: 1.6, ease: "easeInOut" }}
+          style={{ mixBlendMode: "screen" }}
+        />
+      </g>
     </svg>
   );
 
